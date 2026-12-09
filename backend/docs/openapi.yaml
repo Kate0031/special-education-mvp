@@ -1,6 +1,6 @@
 openapi: 3.0.3
 info:
-  title: 特殊教育课堂助手 API
+  title: 特殊教育智能辅助干预系统 API
   version: 0.14.0
   description: |
     根据软件原型维护的接口契约，按“登录认证、随班记录、训练计划、学生评估、我的、系统”六个模块组织。
@@ -27,6 +27,28 @@ tags:
     description: 165 项标准目标库、学生目标分配、自定义目标和即时更新
 
 paths:
+  /:
+    get:
+      tags: [系统]
+      security: []
+      operationId: serviceIndex
+      summary: 查看服务状态和健康检查路径
+      responses:
+        '200':
+          description: 服务正常
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessResponse'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          name: {type: string}
+                          status: {type: string}
+                          health: {type: string}
   /health:
     get:
       tags: [系统]
@@ -83,6 +105,35 @@ paths:
         '503':
           $ref: '#/components/responses/WechatNotConfigured'
 
+  /auth/onboarding:
+    post:
+      tags: [登录认证]
+      security: []
+      operationId: onboard
+      summary: 首次登记教师和学生
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [wechatCode, teacherName, school, studentName, guardianConsentConfirmed]
+              properties:
+                wechatCode: {type: string}
+                teacherName: {type: string}
+                school: {type: string}
+                studentName: {type: string}
+                guardianConsentConfirmed: {type: boolean, enum: [true]}
+      responses:
+        '200':
+          description: 登记成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WechatLoginApiResponse'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+
   /auth/logout:
     post:
       tags: [登录认证]
@@ -125,7 +176,7 @@ paths:
     get:
       tags: [我的]
       operationId: listMyStudents
-      summary: 查询当前用户绑定的学生
+      summary: 查询当前用户绑定的学生（脱敏列表）
       responses:
         '401':
           $ref: '#/components/responses/UnauthorizedSession'
@@ -134,11 +185,128 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/StudentSummaryListApiResponse'
+                $ref: '#/components/schemas/StudentListApiResponse'
         '404':
           $ref: '#/components/responses/ResourceNotFound'
         '500':
           $ref: '#/components/responses/InternalError'
+
+    post:
+      tags: [我的]
+      operationId: createBoundStudent
+      summary: 登记关联学生
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, guardianConsentConfirmed]
+              properties:
+                name: {type: string}
+                guardianConsentConfirmed: {type: boolean, enum: [true]}
+      responses:
+        '200':
+          description: 登记成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StudentSummaryApiResponse'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedSession'
+
+  /me/students/{studentId}:
+    parameters:
+      - $ref: '#/components/parameters/StudentId'
+    get:
+      tags: [我的]
+      operationId: getBoundStudent
+      summary: 查看绑定学生档案
+      responses:
+        '200':
+          $ref: '#/components/responses/BoundStudentDetails'
+        '401':
+          $ref: '#/components/responses/UnauthorizedSession'
+        '404':
+          $ref: '#/components/responses/ResourceNotFound'
+    put:
+      tags: [我的]
+      operationId: updateBoundStudent
+      summary: 更新绑定学生档案
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StudentEditableFields'
+      responses:
+        '200':
+          $ref: '#/components/responses/BoundStudentDetails'
+        '401':
+          $ref: '#/components/responses/UnauthorizedSession'
+        '404':
+          $ref: '#/components/responses/ResourceNotFound'
+
+  /me/profile:
+    put:
+      tags: [我的]
+      operationId: updateMyProfile
+      summary: 更新当前用户资料
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: {type: string}
+                school: {type: string}
+                role:
+                  $ref: '#/components/schemas/UserRole'
+                position: {type: string}
+      responses:
+        '200':
+          description: 更新成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EmptyApiResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedSession'
+
+  /me/students/{studentId}/guardian-consent:
+    parameters:
+      - $ref: '#/components/parameters/StudentId'
+    post:
+      tags: [我的]
+      operationId: confirmGuardianConsent
+      summary: 记录已取得监护人书面同意
+      description: 仅适用于与当前账号绑定的学生。已登记的同意时间不会因重复请求而改变。
+      responses:
+        '200':
+          $ref: '#/components/responses/BoundStudentDetails'
+        '401':
+          $ref: '#/components/responses/UnauthorizedSession'
+        '404':
+          $ref: '#/components/responses/ResourceNotFound'
+
+  /me/students/{studentId}/deletion-request:
+    parameters:
+      - $ref: '#/components/parameters/StudentId'
+    post:
+      tags: [我的]
+      operationId: requestStudentDeletion
+      summary: 登记监护人删除请求
+      description: 停止向外部模型发送该学生的数据，等待学校核实处理。
+      responses:
+        '200':
+          $ref: '#/components/responses/BoundStudentDetails'
+        '401':
+          $ref: '#/components/responses/UnauthorizedSession'
+        '404':
+          $ref: '#/components/responses/ResourceNotFound'
 
   /me/current-student:
     put:
@@ -526,6 +694,39 @@ paths:
         '500':
           $ref: '#/components/responses/InternalError'
 
+  /ai/report:
+    post:
+      tags: [学生评估]
+      operationId: generateAiReport
+      summary: 生成周期教学分析报告
+      description: 仅针对当前绑定学生。无书面同意、已有删除申请或模型不可用时返回本地报告。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [period, referenceDate]
+              properties:
+                period: {type: string, enum: [WEEKLY, MONTHLY, SEMESTER]}
+                referenceDate: {type: string, format: date}
+      responses:
+        '200':
+          description: 返回报告及内容来源
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessResponse'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/AiReport'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedSession'
+
   /student-evaluation/statistics:
     get:
       tags: [学生评估]
@@ -759,6 +960,34 @@ paths:
         '500':
           $ref: '#/components/responses/InternalError'
 
+  /training-plan/goals/{standardNumber}/history:
+    get:
+      tags: [训练计划]
+      operationId: listGoalHistory
+      summary: 查询标准目标变更历史
+      parameters:
+        - {name: standardNumber, in: path, required: true, schema: {type: integer, minimum: 1}}
+        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 20}}
+      responses:
+        '200':
+          $ref: '#/components/responses/GoalChangeHistory'
+        '401':
+          $ref: '#/components/responses/UnauthorizedSession'
+
+  /training-plan/goals/changes/recent:
+    get:
+      tags: [训练计划]
+      operationId: listRecentGoalChanges
+      summary: 查询当前学生近期目标变更
+      parameters:
+        - {name: days, in: query, schema: {type: integer, minimum: 1, maximum: 90, default: 7}}
+        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 30}}
+      responses:
+        '200':
+          $ref: '#/components/responses/GoalChangeHistory'
+        '401':
+          $ref: '#/components/responses/UnauthorizedSession'
+
   /training-plan/goals/{standardNumber}/records:
     parameters:
       - name: standardNumber
@@ -975,6 +1204,11 @@ components:
       description: POST /auth/wechat/login 返回的随机会话令牌
 
   parameters:
+    StudentId:
+      name: studentId
+      in: path
+      required: true
+      schema: {type: integer, format: int64}
     RecordDate:
       name: recordDate
       in: query
@@ -1104,7 +1338,7 @@ components:
             data:
               $ref: '#/components/schemas/MyProfile'
 
-    StudentSummaryListApiResponse:
+    StudentListApiResponse:
       allOf:
         - $ref: '#/components/schemas/SuccessResponse'
         - type: object
@@ -1112,7 +1346,7 @@ components:
             data:
               type: array
               items:
-                $ref: '#/components/schemas/StudentSummary'
+                $ref: '#/components/schemas/StudentListItem'
 
     StudentSummaryApiResponse:
       allOf:
@@ -1372,6 +1606,83 @@ components:
           nullable: true
         role:
           $ref: '#/components/schemas/UserRole'
+
+    AiReport:
+      type: object
+      required: [hypothesizedFunction, causalChainAnalysis, antecedentInterventions, replacementBehaviors, aiGenerated]
+      properties:
+        hypothesizedFunction:
+          type: object
+          properties:
+            functionCode: {type: string}
+            functionLabel: {type: string}
+            confidence: {type: number}
+            confidenceLevel: {type: string}
+            reasoning: {type: string}
+            sampleSize: {type: integer}
+            patternConsistency: {type: number}
+        causalChainAnalysis:
+          type: array
+          items:
+            type: object
+            properties:
+              antecedent: {type: string}
+              behavior: {type: string}
+              consequence: {type: string}
+              maintainingCycle: {type: string}
+              recordIds:
+                type: array
+                items: {type: integer, format: int64}
+        antecedentInterventions:
+          type: array
+          items:
+            type: object
+            properties:
+              strategy: {type: string}
+              description: {type: string}
+              rationale: {type: string}
+              targetFunctions:
+                type: array
+                items: {type: string}
+        replacementBehaviors:
+          type: array
+          items:
+            type: object
+            properties:
+              targetBehavior: {type: string}
+              teachingStrategy: {type: string}
+              reinforcementPlan: {type: string}
+              difficultyLevel: {type: string}
+              relatedFunctions:
+                type: array
+                items: {type: string}
+        aiGenerated:
+          type: boolean
+          description: 采用模型输出时为 true，采用本地模板或无数据时为 false
+
+    StudentListItem:
+      type: object
+      required: [id, studentCode, name]
+      properties:
+        id: {type: integer, format: int64}
+        studentCode: {type: string}
+        name: {type: string, example: '小*'}
+
+    StudentEditableFields:
+      type: object
+      properties:
+        name: {type: string}
+        gender: {type: string, enum: [MALE, FEMALE], nullable: true}
+        age: {type: integer, nullable: true}
+        className: {type: string, nullable: true}
+        disabilityType: {type: string, nullable: true}
+        remark: {type: string, nullable: true}
+        socialAdaptation: {type: string, nullable: true}
+        selfManagement: {type: string, nullable: true}
+        cognitiveLevel: {type: string, nullable: true}
+        languageComprehension: {type: string, nullable: true}
+        expressionAbility: {type: string, nullable: true}
+        hobbies: {type: string, nullable: true}
 
     StudentSummary:
       type: object
@@ -2670,6 +2981,47 @@ components:
             $ref: '#/components/schemas/GoalRecordItem'
 
   responses:
+    BoundStudentDetails:
+      description: 返回绑定学生档案
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/SuccessResponse'
+              - type: object
+                properties:
+                  data:
+                    allOf:
+                      - $ref: '#/components/schemas/StudentSummary'
+                      - $ref: '#/components/schemas/StudentEditableFields'
+                      - type: object
+                        required: [guardianConsentConfirmed, deletionRequested]
+                        properties:
+                          guardianConsentConfirmed: {type: boolean}
+                          deletionRequested: {type: boolean}
+    GoalChangeHistory:
+      description: 返回训练目标变更历史
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/SuccessResponse'
+              - type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: {type: integer, format: int64}
+                        studentGoalId: {type: integer, format: int64}
+                        standardNumber: {type: integer, nullable: true}
+                        goalText: {type: string, nullable: true}
+                        changedBy: {type: integer, format: int64}
+                        changedAt: {type: string, example: '2026-07-17T09:00:00'}
+                        fieldName: {type: string}
+                        oldValue: {type: string, nullable: true}
+                        newValue: {type: string}
     UnauthorizedSession:
       description: Bearer 登录状态缺失、无效或已过期
       content:

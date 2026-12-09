@@ -1,5 +1,5 @@
 {
-  "navigationBarTitleText": "学生评估",
+  "navigationBarTitleText": "特殊教育智能辅助干预系统",
   "enablePullDownRefresh": true,
   "usingComponents": {
     "ec-canvas": "/components/ec-canvas/ec-canvas",

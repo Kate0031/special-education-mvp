@@ -13,7 +13,7 @@
   <view class="card section" wx:if="{{currentStudent}}" bindtap="onStudentTap">
     <view class="sec-title">当前学生</view>
     <view class="student-row">
-      <text class="student-name">{{currentStudent.name}}</text>
+      <text class="student-name">{{studentDisplayName}}</text>
       <text class="student-badge">{{currentStudent.gender === 'MALE' ? '男' : '女'}} · {{currentStudent.age}}岁</text>
     </view>
     <view class="student-meta">{{currentStudent.className || '未设置班级'}}</view>
@@ -62,6 +62,15 @@
       </view>
       <view class="ob-card"><view class="field-label">爱好</view><input class="field-input" value="{{editingStudent.hobbies}}" bindinput="onEditField" data-field="hobbies" placeholder="选填" /></view>
       <view class="ob-card"><view class="field-label">备注</view><input class="field-input" value="{{editingStudent.remark}}" bindinput="onEditField" data-field="remark" placeholder="选填" /></view>
+      <view class="ob-card">
+        <navigator url="/pages/privacy/privacy">查看隐私与使用说明</navigator>
+        <view wx:if="{{editingStudent.deletionRequested}}">删除请求已登记，等待学校核实处理。</view>
+        <block wx:else>
+          <view wx:if="{{editingStudent.guardianConsentConfirmed}}">监护人书面同意已登记</view>
+          <button wx:else size="mini" bindtap="onConfirmGuardianConsent" disabled="{{privacySaving}}">登记书面同意</button>
+          <button size="mini" bindtap="onRequestStudentDeletion" disabled="{{privacySaving}}">提交删除请求</button>
+        </block>
+      </view>
       <button class="ob-save" bindtap="onSaveStudent" loading="{{saving}}">{{saving ? '保存中…' : '保存'}}</button>
     </scroll-view>
   </view>
@@ -76,7 +85,7 @@
     </view>
     <scroll-view scroll-y class="popup-body">
       <view class="student-item" wx:for="{{studentList}}" wx:key="id" bindtap="onSelectStudent" data-id="{{item.id}}">
-        <text class="si-name">{{item.name}}</text>
+        <text class="si-name">{{item.name}}（{{item.studentCode}}）</text>
         <view class="si-radio {{item.id === currentStudent.id ? 'on' : ''}}"></view>
       </view>
       <view class="student-add" bindtap="onAddStudentTap">+ 新增学生</view>
@@ -110,6 +119,12 @@
       </view>
       <view class="ob-card"><view class="field-label">爱好</view><input class="field-input" value="{{newStudent.hobbies}}" bindinput="onNewField" data-field="hobbies" placeholder="选填" /></view>
       <view class="ob-card"><view class="field-label">备注</view><input class="field-input" value="{{newStudent.remark}}" bindinput="onNewField" data-field="remark" placeholder="选填" /></view>
+      <view class="ob-card">
+        <navigator url="/pages/privacy/privacy">查看隐私与使用说明</navigator>
+        <checkbox-group bindchange="onGuardianConsentChange">
+          <label><checkbox value="confirmed" checked="{{guardianConsentConfirmed}}" />我确认学校已取得监护人书面同意</label>
+        </checkbox-group>
+      </view>
       <button class="ob-save" bindtap="onCreateStudent" loading="{{saving}}">{{saving ? '创建中…' : '创建学生'}}</button>
     </scroll-view>
   </view>

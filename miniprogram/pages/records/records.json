@@ -1,5 +1,5 @@
 {
-  "navigationBarTitleText": "随班记录",
+  "navigationBarTitleText": "特殊教育智能辅助干预系统",
   "usingComponents": {
     "behavior-counter": "/components/behavior-counter/behavior-counter",
     "behavior-module": "/components/behavior-module/behavior-module",

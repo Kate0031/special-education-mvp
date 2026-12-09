@@ -30,12 +30,8 @@ public class AiReportController {
         try {
             return service.generate(userId, request.period(), request.referenceDate());
         } catch (Exception e) {
-            log.warn("AI报告生成失败: {}", e.getMessage());
-            return defaultReport(request.period());
+            log.warn("AI报告生成失败: {}", e.getClass().getSimpleName());
+            return AiReportModels.empty();
         }
-    }
-
-    private AiReportResponse defaultReport(String period) {
-        return AiReportModels.empty();
     }
 }

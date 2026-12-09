@@ -1,0 +1,3 @@
+.privacy { padding: 24rpx; }
+.privacy .card { padding: 26rpx; margin-bottom: 18rpx; line-height: 1.7; }
+.heading { color: #1f2937; font-weight: 600; margin-bottom: 10rpx; }

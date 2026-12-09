@@ -24,49 +24,25 @@ public final class AiReportEntities {
 
     public static class BehaviorRecordRow {
         private Long recordId;
-        private Long classRecordId;
-        private String behaviorCode;
         private String behaviorLabel;
-        private String occurredAt;         // DATE_FORMAT 格式化为字符串
         private Integer durationMinutes;
-        private String stageLabel;
-        private String antecedentText;
-        private String behaviorDescription;
-        private String consequenceText;
         private String functionCode;
-        private String functionLabel;
-        private String assistanceResultText;
         private String courseLabel;
         private String environmentLabel;
         private LocalDate recordDate;
         private Boolean hasDetail;     // 是否有ABC详录（detail_saved = TRUE）
+        private String antecedentTags;
+        private String consequenceTags;
+        private String subBehaviorLabel;
 
         public Long getRecordId() { return recordId; }
         public void setRecordId(Long v) { this.recordId = v; }
-        public Long getClassRecordId() { return classRecordId; }
-        public void setClassRecordId(Long v) { this.classRecordId = v; }
-        public String getBehaviorCode() { return behaviorCode; }
-        public void setBehaviorCode(String v) { this.behaviorCode = v; }
         public String getBehaviorLabel() { return behaviorLabel; }
         public void setBehaviorLabel(String v) { this.behaviorLabel = v; }
-        public String getOccurredAt() { return occurredAt; }
-        public void setOccurredAt(String v) { this.occurredAt = v; }
         public Integer getDurationMinutes() { return durationMinutes; }
         public void setDurationMinutes(Integer v) { this.durationMinutes = v; }
-        public String getStageLabel() { return stageLabel; }
-        public void setStageLabel(String v) { this.stageLabel = v; }
-        public String getAntecedentText() { return antecedentText; }
-        public void setAntecedentText(String v) { this.antecedentText = v; }
-        public String getBehaviorDescription() { return behaviorDescription; }
-        public void setBehaviorDescription(String v) { this.behaviorDescription = v; }
-        public String getConsequenceText() { return consequenceText; }
-        public void setConsequenceText(String v) { this.consequenceText = v; }
         public String getFunctionCode() { return functionCode; }
         public void setFunctionCode(String v) { this.functionCode = v; }
-        public String getFunctionLabel() { return functionLabel; }
-        public void setFunctionLabel(String v) { this.functionLabel = v; }
-        public String getAssistanceResultText() { return assistanceResultText; }
-        public void setAssistanceResultText(String v) { this.assistanceResultText = v; }
         public String getCourseLabel() { return courseLabel; }
         public void setCourseLabel(String v) { this.courseLabel = v; }
         public String getEnvironmentLabel() { return environmentLabel; }
@@ -75,5 +51,11 @@ public final class AiReportEntities {
         public void setRecordDate(LocalDate v) { this.recordDate = v; }
         public Boolean getHasDetail() { return hasDetail; }
         public void setHasDetail(Boolean v) { this.hasDetail = v; }
+        public String getAntecedentTags() { return antecedentTags; }
+        public void setAntecedentTags(String v) { this.antecedentTags = v; }
+        public String getConsequenceTags() { return consequenceTags; }
+        public void setConsequenceTags(String v) { this.consequenceTags = v; }
+        public String getSubBehaviorLabel() { return subBehaviorLabel; }
+        public void setSubBehaviorLabel(String v) { this.subBehaviorLabel = v; }
     }
 }

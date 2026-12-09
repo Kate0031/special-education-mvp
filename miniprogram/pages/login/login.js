@@ -10,6 +10,7 @@ Page({
     devTapCount: 0,
     teachers: SHADOW_TEACHERS,
     submitting: false,
+    guardianConsentConfirmed: false,
     form: {
       teacherName: '', school: '', studentName: '',
       studentAge: '', studentClassName: '', studentRemark: '',
@@ -108,10 +109,18 @@ Page({
     this.setData({ step: 'student' });
   },
 
+  onGuardianConsentChange(e) {
+    this.setData({ guardianConsentConfirmed: e.detail.value.includes('confirmed') });
+  },
+
   async handleSubmit() {
     if (this.data.submitting) return;
     if (!this.data.form.studentName.trim()) { wx.showToast({ title: '请输入孩子姓名', icon: 'none' }); return; }
     if (this.data.genderIndex === 0) { wx.showToast({ title: '请选择性别', icon: 'none' }); return; }
+    if (!this.data.guardianConsentConfirmed) {
+      wx.showToast({ title: '请先确认监护人书面同意', icon: 'none' });
+      return;
+    }
     this.setData({ submitting: true });
     try {
       var res = await new Promise((resolve, reject) => {
@@ -121,12 +130,12 @@ Page({
       var disabilities = Object.keys(this.data.disabilityChecks).filter(function (k) { return this.data.disabilityChecks[k]; }.bind(this));
       var payload = Object.assign({}, this.data.form, {
         wechatCode: res.code,
+        guardianConsentConfirmed: true,
         role: this.data.roleOptions[this.data.roleIndex],
         studentGender: this.data.genderOptions[this.data.genderIndex],
         disabilityType: disabilities.join(',') || null,
         studentAge: this.data.form.studentAge || null
       });
-      console.log('onboarding payload:', JSON.stringify(payload));
       var result = await api.post('/auth/onboarding', payload, { hideError: true });
       this.onLoginSuccess(result);
     } catch (err) {

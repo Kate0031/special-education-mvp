@@ -45,7 +45,8 @@
 
     <!-- AI 三维度分析报告 -->
     <view class="card section" wx:if="{{aiReport}}">
-      <view class="block-title">🤖 AI 智能分析</view>
+      <view class="block-title">周期分析</view>
+      <text class="report-notice">{{aiReport.notice}}</text>
       <view wx:if="{{aiReport.behaviorChanges && aiReport.behaviorChanges.length}}" class="ai-group">
         <text class="ai-group-title">📊 {{view === 'weekly' ? '行为变化与趋势' : '月度发展总结'}}</text>
         <ai-card wx:for="{{aiReport.behaviorChanges}}" wx:key="title" type="info" title="{{item.title}}" content="{{item.content}}" />
@@ -58,6 +59,7 @@
         <text class="ai-group-title">💡 {{view === 'weekly' ? '干预建议' : '长期目标建议'}}</text>
         <ai-card wx:for="{{aiReport.alternativeSuggestions}}" wx:key="title" type="success" title="{{item.title}}" content="{{item.content}}" />
       </view>
+      <button wx:if="{{aiReport.canExport}}" size="mini" bindtap="onExportReport" disabled="{{exportingReport}}">导出脱敏报告</button>
     </view>
     <view class="card section" wx:elif="{{aiReportLoading}}"><view class="block-title">🤖 AI 智能分析</view>
       <view class="empty-tip">AI 分析生成中，请稍候…</view>
@@ -119,7 +121,8 @@
 
     <!-- AI 三维度分析报告 -->
     <view class="card section" wx:if="{{aiReport}}">
-      <view class="block-title">🤖 AI 学期分析</view>
+      <view class="block-title">学期分析</view>
+      <text class="report-notice">{{aiReport.notice}}</text>
       <view wx:if="{{aiReport.behaviorChanges && aiReport.behaviorChanges.length}}" class="ai-group">
         <text class="ai-group-title">📊 行为变化与趋势</text>
         <ai-card wx:for="{{aiReport.behaviorChanges}}" wx:key="title" type="info" title="{{item.title}}" content="{{item.content}}" />
@@ -132,6 +135,7 @@
         <text class="ai-group-title">💡 下学期建议</text>
         <ai-card wx:for="{{aiReport.alternativeSuggestions}}" wx:key="title" type="success" title="{{item.title}}" content="{{item.content}}" />
       </view>
+      <button wx:if="{{aiReport.canExport}}" size="mini" bindtap="onExportReport" disabled="{{exportingReport}}">导出脱敏报告</button>
     </view>
     <view class="card section" wx:elif="{{aiReportLoading}}">
       <view class="block-title">🤖 AI 学期分析</view>

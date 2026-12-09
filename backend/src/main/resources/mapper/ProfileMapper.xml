@@ -28,6 +28,8 @@
         <result property="languageComprehension" column="language_comprehension"/>
         <result property="expressionAbility" column="expression_ability"/>
         <result property="hobbies" column="hobbies"/>
+        <result property="guardianConsentConfirmedAt" column="guardian_consent_confirmed_at"/>
+        <result property="guardianDeleteRequestedAt" column="guardian_delete_requested_at"/>
     </resultMap>
 
     <select id="findUser" resultMap="UserMap">
@@ -76,6 +78,31 @@
         FROM app_user_student
         WHERE user_id = #{userId} AND student_id = #{studentId}
     </select>
+
+    <select id="canSendStudentDataToModel" resultType="boolean">
+        SELECT EXISTS (
+            SELECT 1 FROM app_user_student aus JOIN student s ON s.id = aus.student_id
+            WHERE aus.user_id = #{userId} AND s.id = #{studentId}
+              AND s.guardian_consent_confirmed_at IS NOT NULL
+              AND s.guardian_delete_requested_at IS NULL
+        )
+    </select>
+
+    <update id="confirmGuardianConsent">
+        UPDATE student s JOIN app_user_student aus ON aus.student_id = s.id
+        SET s.guardian_consent_confirmed_at = CURRENT_TIMESTAMP(3),
+            s.guardian_consent_confirmed_by = #{userId}
+        WHERE aus.user_id = #{userId} AND s.id = #{studentId}
+          AND s.guardian_consent_confirmed_at IS NULL
+          AND s.guardian_delete_requested_at IS NULL
+    </update>
+
+    <update id="requestStudentDeletion">
+        UPDATE student s JOIN app_user_student aus ON aus.student_id = s.id
+        SET s.guardian_delete_requested_at = CURRENT_TIMESTAMP(3)
+        WHERE aus.user_id = #{userId} AND s.id = #{studentId}
+          AND s.guardian_delete_requested_at IS NULL
+    </update>
 
     <insert id="insertUserStudent">
         INSERT INTO app_user_student (user_id, student_id) VALUES (#{userId}, #{studentId})

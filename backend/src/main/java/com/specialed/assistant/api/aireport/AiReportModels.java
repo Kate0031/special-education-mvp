@@ -20,14 +20,15 @@ public final class AiReportModels {
     ) {
     }
 
-    /* ========== SEAT 框架响应（四字段） ========== */
+    /* ========== SEAT 框架响应 ========== */
 
-    /** AI 报告响应 —— SEAT 框架 4 字段 */
+    /** aiGenerated 仅在采用外部模型输出时为 true。 */
     public record AiReportResponse(
             HypothesizedFunction hypothesizedFunction,
             List<CausalChainItem> causalChainAnalysis,
             List<AntecedentInterventionItem> antecedentInterventions,
-            List<ReplacementBehaviorItem> replacementBehaviors
+            List<ReplacementBehaviorItem> replacementBehaviors,
+            boolean aiGenerated
     ) {
     }
 
@@ -85,22 +86,16 @@ public final class AiReportModels {
     /** 数据聚合中间产物：单条行为记录（含详录/快录标记） */
     public record BehaviorRecordItem(
             Long recordId,
-            Long classRecordId,
-            String behaviorCode,
             String behaviorLabel,
-            String occurredAt,
             Integer durationMinutes,
-            String stageLabel,
-            String antecedentText,
-            String behaviorDescription,
-            String consequenceText,
-            String functionCode,          // 功能代码（SENSORY/ESCAPE/ATTENTION/TANGIBLE）
-            String functionLabel,
-            String assistanceResultText,
+            String antecedentTags,
+            String subBehaviorLabel,
+            String consequenceTags,
+            String functionCode,
             String courseLabel,
             String environmentLabel,
             LocalDate recordDate,
-            boolean hasDetail             // 是否有ABC详录（detail_saved = TRUE）
+            boolean hasDetail
     ) {
     }
 
@@ -133,7 +128,8 @@ public final class AiReportModels {
                         "数据不足时无法进行有效的功能分析",
                         List.of()
                 )),
-                List.of()
+                List.of(),
+                false
         );
     }
 }

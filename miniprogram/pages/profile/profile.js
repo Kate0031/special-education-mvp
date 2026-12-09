@@ -1,11 +1,14 @@
 const store = require('../../utils/store');
 const api = require('../../utils/request');
+const { maskStudentName } = require('../../utils/privacy');
 
 Page({
   data: {
     teacher: null, currentStudent: null, loading: false, saving: false,
     detailVisible: false, switchVisible: false, addVisible: false, profileVisible: false,
     editingStudent: {}, editingProfile: {}, newStudent: {}, studentList: [],
+    guardianConsentConfirmed: false,
+    privacySaving: false,
     genderOpts: ['请选择', '男', '女'],
     abilityFields: [
       { key: 'socialAdaptation', label: '社会适应能力' },
@@ -38,7 +41,12 @@ Page({
 
   applyProfile(profile) {
     if (!profile) return;
-    this.setData({ teacher: profile.user || null, currentStudent: profile.currentStudent || null });
+    var current = profile.currentStudent || null;
+    this.setData({
+      teacher: profile.user || null,
+      currentStudent: current,
+      studentDisplayName: current ? maskStudentName(current.name) : ''
+    });
   },
 
   async loadProfile() {
@@ -63,7 +71,46 @@ Page({
       this.setData({ detailVisible: true, editingStudent: detail, detailDisabilityChecks: dch });
     } catch (err) { wx.showToast({ title: '加载失败', icon: 'none' }); }
   },
-  onDetailClose() { this.setData({ detailVisible: false }); },
+  onDetailClose() { this.setData({ detailVisible: false, editingStudent: {}, detailDisabilityChecks: {} }); },
+  onConfirmGuardianConsent() {
+    this.confirmStudentPrivacyAction(
+      '登记书面同意',
+      '请先核实学校已向监护人说明信息处理及模型服务用途，并已取得监护人书面同意。',
+      'guardian-consent'
+    );
+  },
+  onRequestStudentDeletion() {
+    this.confirmStudentPrivacyAction(
+      '提交删除请求',
+      '仅在监护人提出删除请求时提交。提交后暂停向模型发送该学生的数据，由学校核实身份并处理。',
+      'deletion-request'
+    );
+  },
+  confirmStudentPrivacyAction(title, content, action) {
+    const studentId = this.data.editingStudent.id;
+    if (!studentId || this.data.privacySaving) return;
+    wx.showModal({
+      title, content,
+      success: async ({ confirm }) => {
+        if (!confirm || this.data.privacySaving || studentId !== this.data.editingStudent.id) return;
+        this.setData({ privacySaving: true });
+        try {
+          const detail = await api.post('/me/students/' + studentId + '/' + action);
+          if (this.data.editingStudent.id === studentId) {
+            this.setData({
+              'editingStudent.guardianConsentConfirmed': detail.guardianConsentConfirmed,
+              'editingStudent.deletionRequested': detail.deletionRequested
+            });
+          }
+          wx.showToast({ title: detail.deletionRequested ? '删除请求已登记' : '书面同意已登记', icon: 'success' });
+        } catch (_error) {
+          return;
+        } finally {
+          this.setData({ privacySaving: false });
+        }
+      }
+    });
+  },
   onEditField(e) {
     var f = e.currentTarget.dataset.field;
     this.setData({ ['editingStudent.' + f]: e.detail.value });
@@ -92,7 +139,7 @@ Page({
       });
       store.setProfile({ user: this.data.teacher, currentStudent: result });
       this.applyProfile({ user: this.data.teacher, currentStudent: result });
-      wx.showToast({ title: '已保存', icon: 'success' }); this.setData({ detailVisible: false });
+      wx.showToast({ title: '已保存', icon: 'success' }); this.onDetailClose();
     } catch (err) { wx.showToast({ title: '保存失败', icon: 'none' }); }
     this.setData({ saving: false });
   },
@@ -101,7 +148,9 @@ Page({
   async onSwitchStudentTap() {
     try {
       var list = await api.get('/me/students');
-      this.setData({ switchVisible: true, studentList: list });
+      this.setData({ switchVisible: true, studentList: list.map(s => ({
+        id: s.id, studentCode: s.studentCode, name: maskStudentName(s.name)
+      })) });
     } catch (err) { wx.showToast({ title: '加载失败', icon: 'none' }); }
   },
   onSwitchClose() { this.setData({ switchVisible: false }); },
@@ -117,9 +166,13 @@ Page({
 
   // ===== 新增学生 =====
   onAddStudentTap() {
-    this.setData({ switchVisible: false, addVisible: true, newStudent: { name: '', age: '', _genderIdx: 0, className: '', disabilityType: '', hobbies: '', remark: '' } });
+    this.setData({ switchVisible: false, addVisible: true, guardianConsentConfirmed: false, newDisabilityChecks: {},
+      newStudent: { name: '', age: '', _genderIdx: 0, className: '', disabilityType: '', hobbies: '', remark: '' } });
   },
-  onAddClose() { this.setData({ addVisible: false }); },
+  onAddClose() { this.setData({ addVisible: false, newStudent: {}, guardianConsentConfirmed: false }); },
+  onGuardianConsentChange(e) {
+    this.setData({ guardianConsentConfirmed: e.detail.value.includes('confirmed') });
+  },
   onNewField(e) { var f = e.currentTarget.dataset.field; this.setData({ ['newStudent.' + f]: e.detail.value }); },
   onNewGender(e) {
     var idx = Number(e.detail.value);
@@ -127,11 +180,17 @@ Page({
   },
   onNewAbility(e) { var key = e.currentTarget.dataset.key; this.setData({ ['newStudent.' + key]: e.currentTarget.dataset.val }); },
   async onCreateStudent() {
+    if (this.data.saving) return;
     var s = this.data.newStudent;
     if (!s.name) { wx.showToast({ title: '请输入姓名', icon: 'none' }); return; }
+    if (!this.data.guardianConsentConfirmed) {
+      wx.showToast({ title: '请先确认监护人书面同意', icon: 'none' });
+      return;
+    }
     this.setData({ saving: true });
     try {
       var result = await api.post('/me/students', {
+        guardianConsentConfirmed: true,
         name: s.name, gender: s.gender, age: s.age ? parseInt(s.age) : null,
         className: s.className, disabilityType: this._buildDisability(this.data.newDisabilityChecks),
         remark: s.remark, socialAdaptation: s.socialAdaptation, selfManagement: s.selfManagement,
@@ -140,7 +199,7 @@ Page({
       });
       store.setProfile({ user: this.data.teacher, currentStudent: result });
       this.applyProfile({ user: this.data.teacher, currentStudent: result });
-      wx.showToast({ title: '已创建', icon: 'success' }); this.setData({ addVisible: false });
+      wx.showToast({ title: '已创建', icon: 'success' }); this.onAddClose();
     } catch (err) { wx.showToast({ title: '创建失败', icon: 'none' }); }
     this.setData({ saving: false });
   },

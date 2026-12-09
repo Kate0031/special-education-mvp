@@ -21,7 +21,7 @@ public class ProfileController {
     public MyProfile getProfile(@CurrentUserId Long userId) { return service.getProfile(userId); }
 
     @GetMapping("/students")
-    public List<StudentSummary> listStudents(@CurrentUserId Long userId) { return service.listStudents(userId); }
+    public List<StudentListItem> listStudents(@CurrentUserId Long userId) { return service.listStudents(userId); }
 
     @PutMapping("/current-student")
     public StudentSummary updateCurrentStudent(@CurrentUserId Long userId, @Valid @RequestBody UpdateCurrentStudentRequest r) {
@@ -46,7 +46,18 @@ public class ProfileController {
             text(node, "className"), text(node, "disabilityType"), text(node, "remark"),
             text(node, "socialAdaptation"), text(node, "selfManagement"), text(node, "cognitiveLevel"),
             text(node, "languageComprehension"), text(node, "expressionAbility"), text(node, "hobbies"));
-        return service.createStudent(userId, r);
+        return service.createStudent(userId, r, node.path("guardianConsentConfirmed").isBoolean()
+                && node.path("guardianConsentConfirmed").asBoolean());
+    }
+
+    @PostMapping("/students/{studentId}/guardian-consent")
+    public StudentDetail confirmGuardianConsent(@CurrentUserId Long userId, @PathVariable Long studentId) {
+        return service.confirmGuardianConsent(userId, studentId);
+    }
+
+    @PostMapping("/students/{studentId}/deletion-request")
+    public StudentDetail requestStudentDeletion(@CurrentUserId Long userId, @PathVariable Long studentId) {
+        return service.requestStudentDeletion(userId, studentId);
     }
 
     private String text(tools.jackson.databind.JsonNode n, String k) { var v = n.get(k); return v != null && !v.isNull() ? v.asText() : null; }

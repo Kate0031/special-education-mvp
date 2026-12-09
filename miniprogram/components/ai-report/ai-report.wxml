@@ -1,6 +1,9 @@
 <!-- components/ai-report/ai-report.wxml -->
 <!-- SEAT 框架 AI 分析报告 -->
 <view class="seat-report" wx:if="{{report}}">
+  <view class="disclaimer" wx:if="{{report.aiGenerated || report.aiGenerated === false}}">
+    <text class="disclaimer-text">{{report.aiGenerated ? aiNotice : templateNotice}}</text>
+  </view>
 
   <!-- ===== 1. 行为功能假设 ===== -->
   <view class="section">
@@ -105,7 +108,7 @@
 
   <!-- ===== 人工审核提醒 ===== -->
   <view class="disclaimer">
-    <text class="disclaimer-text">本报告由AI基于输入的结构化观察数据自动生成，不包含任何医学诊断，不能替代专业评估。请资源教师、影子老师及相关专业人员在实施干预建议前，结合学生实际日常表现进行人工审核与调整。</text>
+    <text class="disclaimer-text">{{teachingNotice}}</text>
   </view>
 
 </view>

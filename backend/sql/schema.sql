@@ -84,6 +84,10 @@ CREATE TABLE IF NOT EXISTS student (
   language_comprehension VARCHAR(16) NULL COMMENT '语言理解',
   expression_ability VARCHAR(16) NULL COMMENT '表达能力',
   hobbies VARCHAR(500) NULL COMMENT '爱好',
+  guardian_consent_confirmed_at DATETIME(3) NULL,
+  guardian_consent_confirmed_by BIGINT UNSIGNED NULL,
+  guardian_delete_requested_at DATETIME(3) NULL,
+  graduation_date DATE NULL,
   PRIMARY KEY (id),
   UNIQUE KEY uk_student_student_code (student_code)
 ) ENGINE=InnoDB;
@@ -517,3 +521,4 @@ CREATE TABLE IF NOT EXISTS daily_evaluation (
 INSERT IGNORE INTO schema_migration (version) VALUES ('2.0.0');
 INSERT IGNORE INTO schema_migration (version) VALUES ('3.0.0');
 INSERT IGNORE INTO schema_migration (version) VALUES ('3.1.0');
+INSERT IGNORE INTO schema_migration (version) VALUES ('3.4.0');

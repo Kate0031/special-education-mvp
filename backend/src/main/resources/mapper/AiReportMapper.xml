@@ -22,76 +22,36 @@
     <!-- 行为记录（含详录和快录，通过 hasDetail 标记区分） -->
     <select id="findBehaviorRecords"
             resultType="com.specialed.assistant.api.aireport.AiReportEntities$BehaviorRecordRow">
-        SELECT br.id                                     AS recordId,
-               br.class_record_id                        AS classRecordId,
-               br.behavior_code                          AS behaviorCode,
-               bt.label                                  AS behaviorLabel,
-               DATE_FORMAT(br.occurred_at, '%Y-%m-%dT%H:%i:%s+08:00') AS occurredAt,
-               br.duration_minutes                       AS durationMinutes,
-               bst.label                                 AS stageLabel,
-               (br.detail_saved = TRUE)                  AS hasDetail,
-               NULLIF(CONCAT_WS(
-                   '；',
-                   NULLIF(TRIM(br.antecedent_text), ''),
-                   (
-                       SELECT GROUP_CONCAT(
-                                  CASE
-                                      WHEN tag.tag_code = 'OTHER'
-                                          THEN CONCAT(option_row.label, '：', tag.custom_text)
-                                      ELSE option_row.label
-                                  END
-                                  ORDER BY group_row.display_order, option_row.display_order
-                                  SEPARATOR '；'
-                              )
-                       FROM behavior_record_abc_tag tag
-                       JOIN abc_tag_option option_row
-                         ON option_row.dimension = tag.dimension
-                        AND option_row.code = tag.tag_code
-                       JOIN abc_tag_group group_row
-                         ON group_row.dimension = option_row.dimension
-                        AND group_row.code = option_row.group_code
-                       WHERE tag.behavior_record_id = br.id
-                         AND tag.dimension = 'ANTECEDENT'
-                   )
-               ), '')                                     AS antecedentText,
-               br.behavior_description                   AS behaviorDescription,
-               NULLIF(CONCAT_WS(
-                   '；',
-                   NULLIF(TRIM(br.consequence_text), ''),
-                   (
-                       SELECT GROUP_CONCAT(
-                                  CASE
-                                      WHEN tag.tag_code = 'OTHER'
-                                          THEN CONCAT(option_row.label, '：', tag.custom_text)
-                                      ELSE option_row.label
-                                  END
-                                  ORDER BY group_row.display_order, option_row.display_order
-                                  SEPARATOR '；'
-                              )
-                       FROM behavior_record_abc_tag tag
-                       JOIN abc_tag_option option_row
-                         ON option_row.dimension = tag.dimension
-                        AND option_row.code = tag.tag_code
-                       JOIN abc_tag_group group_row
-                         ON group_row.dimension = option_row.dimension
-                        AND group_row.code = option_row.group_code
-                       WHERE tag.behavior_record_id = br.id
-                         AND tag.dimension = 'CONSEQUENCE'
-                   )
-               ), '')                                     AS consequenceText,
-               br.function_code                          AS functionCode,
-               bft.label                                 AS functionLabel,
-               br.assistance_result_text                 AS assistanceResultText,
-               ct.label                                  AS courseLabel,
-               et.label                                  AS environmentLabel,
-               cr.record_date                            AS recordDate
+        SELECT br.id                                    AS recordId,
+               bt.label                                 AS behaviorLabel,
+               br.duration_minutes                      AS durationMinutes,
+               (br.detail_saved = TRUE)                 AS hasDetail,
+               br.function_code                         AS functionCode,
+               ct.label                                 AS courseLabel,
+               et.label                                 AS environmentLabel,
+               cr.record_date                           AS recordDate,
+               sub_behavior.label                       AS subBehaviorLabel,
+               privacy_tags.antecedent_tags              AS antecedentTags,
+               privacy_tags.consequence_tags             AS consequenceTags
         FROM behavior_record br
         JOIN class_record cr ON cr.id = br.class_record_id
         JOIN behavior_type bt ON bt.code = br.behavior_code
         LEFT JOIN course_type ct ON ct.code = cr.course_code
         LEFT JOIN environment_type et ON et.code = cr.environment_code
-        LEFT JOIN behavior_stage_type bst ON bst.code = br.stage_code
-        LEFT JOIN behavior_function_type bft ON bft.code = br.function_code
+        LEFT JOIN behavior_catalog_option sub_behavior ON sub_behavior.code = br.sub_behavior_code
+        LEFT JOIN LATERAL (
+            SELECT GROUP_CONCAT(
+                       CASE WHEN tag.dimension = 'ANTECEDENT' THEN opt.label END
+                       ORDER BY opt.display_order, opt.code SEPARATOR '；'
+                   ) AS antecedent_tags,
+                   GROUP_CONCAT(
+                       CASE WHEN tag.dimension = 'CONSEQUENCE' THEN opt.label END
+                       ORDER BY opt.display_order, opt.code SEPARATOR '；'
+                   ) AS consequence_tags
+            FROM behavior_record_abc_tag tag
+            JOIN abc_tag_option opt ON opt.dimension = tag.dimension AND opt.code = tag.tag_code
+            WHERE tag.behavior_record_id = br.id AND tag.tag_code != 'OTHER'
+        ) privacy_tags ON TRUE
         WHERE cr.student_id = #{studentId}
           AND cr.record_date BETWEEN #{start} AND #{end}
         ORDER BY br.occurred_at DESC

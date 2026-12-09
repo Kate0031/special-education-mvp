@@ -150,6 +150,11 @@ AppSecret、微信临时 code、OpenID 和原始 accessToken 不得写入 Git、
 | `sql/migrate-v2.9-abc-tags.sql` | V2.9.0 增加 A/C 分组快捷标签字典、记录关联表和严格校验约束 |
 | `sql/migrate-v3.0-wechat-auth.sql` | V3.0.0 增加微信身份、一次性教师绑定码和登录会话 |
 | `sql/migrate-v3.1-reporting-indexes.sql` | V3.1.0 增加学生评估统计覆盖索引 |
+| `sql/migrate-v3.4-student-privacy.sql` | 增加学校代录书面同意、删除请求和毕业日期字段 |
+
+升级已有数据库时，先在目标业务库执行隐私迁移，再启动新后端。新装环境直接使用 `sql/schema.sql`。已有学生的同意状态保留为空，可在学生档案中补登记。登记前或收到删除申请后，智能分析使用本地规则模板。
+
+学校授权运维可录入已经核实的毕业日期，先用 `sql/review-student-retention.sql` 查阅到期数据和删除申请。根据学校确认的保留期限设置 `@retention_months`，如毕业后一年填写 `12`。核实单个学生和删除依据后，在同一会话设置经审核的 `@approved_student_code`，再运行 `sql/purge-reviewed-student.sql`。如按监护人申请删除，还需将 `@approved_guardian_request` 设为 `1`。脚本在事务内清理该学生及其关联记录。
 
 正式本地数据库已升级到 `3.1.0`、共 35 张表，并包含 3 名教师、6 名绑定学生、16 项课程、7 项环境、5 项行为功能、3 项行为完成状态、11 个 ABC 标签分组、26 个 A/C 快捷标签，以及编号连续的 165 项标准训练目标。应用账号只需要 `special_ed_assistant.*` 上的 `SELECT`、`INSERT`、`UPDATE`、`DELETE` 权限。
 

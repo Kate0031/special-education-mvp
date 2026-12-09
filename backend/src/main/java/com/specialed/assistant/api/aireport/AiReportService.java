@@ -13,10 +13,12 @@ import tools.jackson.databind.ObjectMapper;
 
 import java.time.DayOfWeek;
 import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
 import java.time.temporal.TemporalAdjusters;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.stream.Collectors;
 
 import static com.specialed.assistant.api.aireport.AiReportModels.*;
@@ -44,9 +46,9 @@ public class AiReportService {
     private final int maxTokens;
 
     public AiReportService(ProfileService profileService, AiReportMapper mapper,
-                           @Value("${ai.base-url:https://api.anthropic.com/v1/messages}") String baseUrl,
+                           @Value("${ai.base-url:https://open.bigmodel.cn/api/paas/v4/chat/completions}") String baseUrl,
                            @Value("${ai.api-key:}") String apiKey,
-                           @Value("${ai.model:claude-sonnet-5}") String model,
+                           @Value("${ai.model:glm-4-flash}") String model,
                            @Value("${ai.max-tokens:2048}") int maxTokens) {
         this.profileService = profileService;
         this.mapper = mapper;
@@ -81,9 +83,7 @@ public class AiReportService {
         try {
             if (userId == null) throw new IllegalArgumentException("userId 为空");
             Long studentId = profileService.requireCurrentStudentId(userId);
-            log.info("使用学生ID: {} 查询记录", studentId);
             DateRange range = resolveRange(period, referenceDate);
-            log.info("查询日期范围: {} 至 {}", range.start, range.end);
 
             List<AiReportEntities.BehaviorStat> statRows = mapper.countBehaviors(studentId, range.start, range.end);
             List<AiReportEntities.BehaviorRecordRow> recordRows = mapper.findBehaviorRecords(studentId, range.start, range.end);
@@ -102,28 +102,25 @@ public class AiReportService {
                 if (recordRows != null) {
                     for (AiReportEntities.BehaviorRecordRow r : recordRows) {
                         records.add(new BehaviorRecordItem(
-                                r.getRecordId(), r.getClassRecordId(), r.getBehaviorCode(), r.getBehaviorLabel(),
-                                r.getOccurredAt(), r.getDurationMinutes(), r.getStageLabel(),
-                                r.getAntecedentText(), r.getBehaviorDescription(), r.getConsequenceText(),
-                                r.getFunctionCode(), r.getFunctionLabel(), r.getAssistanceResultText(),
+                                r.getRecordId(), r.getBehaviorLabel(), r.getDurationMinutes(),
+                                r.getAntecedentTags(), r.getSubBehaviorLabel(), r.getConsequenceTags(),
+                                r.getFunctionCode(),
                                 r.getCourseLabel(), r.getEnvironmentLabel(), r.getRecordDate(),
                                 r.getHasDetail() != null && r.getHasDetail()));
                     }
                 }
 
-                String rangeLabel = range.start + " 至 " + range.end;
-
-                if (apiKey != null && !apiKey.isEmpty()) {
+                if (apiKey != null && !apiKey.isBlank() && profileService.canSendStudentDataToModel(userId, studentId)) {
                     try {
-                        return callAi(dateLabel, rangeLabel, period, stats, records);
+                        return callAi(dateLabel, period, range.start, stats, records);
                     } catch (Exception e) {
-                        log.warn("AI调用失败，回落模板报告: {}", e.getMessage());
+                        log.warn("AI调用失败，回落模板报告: {}", e.getClass().getSimpleName());
                     }
                 }
-                return buildTemplateReport(dateLabel, rangeLabel, stats, records);
+                return buildTemplateReport(dateLabel, stats, records);
             }
         } catch (Exception e) {
-            log.warn("数据查询失败，返回默认报告: {}", e.getMessage());
+            log.warn("数据查询失败，返回默认报告: {}", e.getClass().getSimpleName());
         }
 
         return empty();
@@ -212,10 +209,12 @@ public class AiReportService {
 
     // ======================== AI API 调用 ========================
 
-    private AiReportResponse callAi(String dateLabel, String rangeLabel, String period,
+    private AiReportResponse callAi(String dateLabel, String period, LocalDate rangeStart,
                                     List<BehaviorStatItem> stats,
                                     List<BehaviorRecordItem> records) {
-        String prompt = buildPrompt(dateLabel, rangeLabel, period, stats, records);
+        int maxRecords = "SEMESTER".equalsIgnoreCase(period) ? 200 : 50;
+        List<BehaviorRecordItem> sample = records.subList(0, Math.min(records.size(), maxRecords));
+        String prompt = buildPrompt(dateLabel, period, rangeStart, stats, sample);
 
         String reqJson = "{\"model\":\"" + model + "\",\"max_tokens\":" + maxTokens
                 + ",\"messages\":[{\"role\":\"user\",\"content\":" + JSON.valueToTree(prompt).toString() + "}]}";
@@ -232,67 +231,36 @@ public class AiReportService {
         String response = new String(rawBytes, java.nio.charset.StandardCharsets.UTF_8);
         log.info("AI API 响应长度: {} 字符", response.length());
 
-        return parseResponse(response, records);
+        return parseResponse(response, records, sample);
     }
 
-    private AiReportResponse parseResponse(String responseBody, List<BehaviorRecordItem> records) {
-        try {
-            JsonNode root = JSON.readTree(responseBody);
-            // OpenAI: choices[0].message.content
-            String text = root.path("choices").get(0).path("message").path("content").asText("");
-            if (text.isEmpty()) {
-                // Anthropic: content[0].text
-                text = root.path("content").get(0).path("text").asText("");
-            }
-            String json = text;
-            int start = json.indexOf('{');
-            int end = json.lastIndexOf('}');
-            if (start >= 0 && end > start) {
-                json = json.substring(start, end + 1);
-            }
-            JsonNode report = JSON.readTree(json);
-
-            // 解析 hypothesizedFunction
-            HypothesizedFunction hf = parseHypothesizedFunction(report.path("hypothesizedFunction"), records);
-
-            // 解析 causalChainAnalysis
-            List<CausalChainItem> chains = parseCausalChains(report.path("causalChainAnalysis"));
-
-            // 解析 antecedentInterventions
-            List<AntecedentInterventionItem> interventions = parseInterventions(report.path("antecedentInterventions"));
-
-            // 解析 replacementBehaviors
-            List<ReplacementBehaviorItem> replacements = parseReplacements(report.path("replacementBehaviors"));
-
-            return new AiReportResponse(hf, chains, interventions, replacements);
-        } catch (Exception e) {
-            log.error("解析 AI 响应失败", e);
-            // 解析失败时返回带错误信息的报告
-            HypothesizedFunction fallback = new HypothesizedFunction(
-                    "UNKNOWN", "解析异常", 0.0, "LOW",
-                    "AI输出格式异常，请人工审核。原始响应：" + truncate(responseBody, 200),
-                    0, 0.0
-            );
-            return new AiReportResponse(fallback, List.of(), List.of(), List.of());
+    private AiReportResponse parseResponse(String responseBody, List<BehaviorRecordItem> records,
+                                           List<BehaviorRecordItem> sample) {
+        JsonNode root = JSON.readTree(responseBody);
+        String text = root.path("choices").path(0).path("message").path("content").asText("");
+        if (text.isBlank()) {
+            text = root.path("content").path(0).path("text").asText("");
         }
+        int start = text.indexOf('{');
+        int end = text.lastIndexOf('}');
+        if (start < 0 || end <= start) {
+            throw new IllegalArgumentException("AI报告缺少JSON正文");
+        }
+        JsonNode report = JSON.readTree(text.substring(start, end + 1));
+        if (!report.path("hypothesizedFunction").isObject()
+                || report.path("hypothesizedFunction").path("reasoning").asText("").isBlank()) {
+            throw new IllegalArgumentException("AI报告缺少功能假设");
+        }
+        return new AiReportResponse(
+                parseHypothesizedFunction(report.path("hypothesizedFunction"), records),
+                parseCausalChains(report.path("causalChainAnalysis"), sample),
+                parseInterventions(report.path("antecedentInterventions")),
+                parseReplacements(report.path("replacementBehaviors")),
+                true
+        );
     }
 
     private HypothesizedFunction parseHypothesizedFunction(JsonNode node, List<BehaviorRecordItem> records) {
-        if (node.isMissingNode() || node.isNull()) {
-            // AI 没返回该字段，用代码计算兜底
-            String topFunc = inferTopFunction(records);
-            ConfidenceResult cr = calculateConfidence(records, topFunc);
-            String label = FUNCTION_LABELS.getOrDefault(topFunc, "未知");
-            String confidenceNote = String.format(
-                "置信度 %.2f（%s）：基于%d条记录，%.0f%%模式一致，跨%d种情境。",
-                cr.confidence(), cr.level(), cr.sampleSize(),
-                cr.patternConsistency() * 100, cr.contextCount()
-            );
-            return new HypothesizedFunction(topFunc, label, cr.confidence(), cr.level(),
-                    "基于数据标注的功能分布自动推断（AI未返回该字段）\n" + confidenceNote,
-                    cr.sampleSize(), cr.patternConsistency());
-        }
-
         String funcCode = cleanText(node.path("functionCode").asText("UNKNOWN"));
         String funcLabel = cleanText(node.path("functionLabel").asText(
                 FUNCTION_LABELS.getOrDefault(funcCode.toUpperCase(), "未知")));
@@ -316,7 +284,7 @@ public class AiReportService {
         );
     }
 
-    private List<CausalChainItem> parseCausalChains(JsonNode node) {
+    private List<CausalChainItem> parseCausalChains(JsonNode node, List<BehaviorRecordItem> sample) {
         List<CausalChainItem> list = new ArrayList<>();
         if (node.isArray()) {
             for (JsonNode item : node) {
@@ -324,7 +292,10 @@ public class AiReportService {
                 JsonNode idsNode = item.path("recordIds");
                 if (idsNode.isArray()) {
                     for (JsonNode id : idsNode) {
-                        ids.add(id.asLong());
+                        long position = id.asLong(0);
+                        if (position >= 1 && position <= sample.size()) {
+                            ids.add(sample.get((int) position - 1).recordId());
+                        }
                     }
                 }
                 list.add(new CausalChainItem(
@@ -332,7 +303,7 @@ public class AiReportService {
                         cleanText(item.path("behavior").asText("")),
                         cleanText(item.path("consequence").asText("")),
                         cleanText(item.path("maintainingCycle").asText("")),
-                        ids
+                        ids.stream().filter(Objects::nonNull).distinct().toList()
                 ));
             }
         }
@@ -390,32 +361,7 @@ public class AiReportService {
         return text.trim();
     }
 
-    /**
-     * 语义感知截断：优先在句号/感叹号/问号处断开，保证语义完整。
-     * @param maxLen 最大字符数上限（放宽后的值）
-     */
-    private static String truncateAtSentence(String text, int maxLen) {
-        if (text == null || text.length() <= maxLen) return text;
-        // 在 [0, maxLen] 范围内从右往左找句子结束符
-        String searchRegion = text.substring(0, maxLen);
-        int lastBreak = -1;
-        for (int i = searchRegion.length() - 1; i >= 0; i--) {
-            char c = searchRegion.charAt(i);
-            if (c == '。' || c == '！' || c == '？' || c == '.' || c == '!' || c == '?') {
-                lastBreak = i + 1; // 包含结束符
-                break;
-            }
-        }
-        if (lastBreak > 0) {
-            return text.substring(0, lastBreak);
-        }
-        // 兜底：没有找到句子结束符，硬截断
-        return text.substring(0, maxLen);
-    }
-
-    // ======================== Prompt 构建（SEAT 框架） ========================
-
-    private String buildPrompt(String dateLabel, String rangeLabel, String period,
+    private String buildPrompt(String dateLabel, String period, LocalDate rangeStart,
                                List<BehaviorStatItem> stats,
                                List<BehaviorRecordItem> records) {
         StringBuilder sb = new StringBuilder();
@@ -425,13 +371,13 @@ public class AiReportService {
         sb.append("你是专业的 BCBA（应用行为分析师），负责基于 ABC 行为记录推断学生的行为功能。\n\n");
         
         sb.append("# 核心任务\n");
-        sb.append("分析传入的行为记录，必须且只能将其归类为 SEAT 四大功能之一。\n\n");
+        sb.append("分析传入的行为记录，必须且只能将其归类为 SEAT 四大功能之一。仅作教学支持，禁止推断医学诊断、治疗、教育安置或鉴定结论。\n\n");
 
         // 数据说明（区分详录/快录两类记录）
         sb.append("# 数据说明\n");
         sb.append("输入记录分为两类：\n");
-        sb.append("1. 【详录】包含完整ABC信息（前因A、行为表现B、结果C、功能代码），可用于因果链分析和功能假设推断\n");
-        sb.append("2. 【快录】仅有行为名称、发生时间、课程环境等基础信息，可用于频次统计和趋势分析，但不可用于ABC因果推断\n\n");
+        sb.append("1. 【详录】包含选填的结构化ABC标签和功能代码，可用于因果链分析和功能假设推断\n");
+        sb.append("2. 【快录】仅有行为类型、周期内相对时序等基础信息，可用于频次统计和趋势分析，但不可用于ABC因果推断\n\n");
         sb.append("分析时请注意：\n");
         sb.append("- 频次统计和趋势分析使用全部记录\n");
         sb.append("- ABC因果链分析和功能假设推断仅基于【详录】记录\n");
@@ -484,7 +430,7 @@ public class AiReportService {
         sb.append("- 对得分最高的功能，必须逐一解释为什么其他三个功能得分较低\n");
         sb.append("- 每个排除理由必须引用输入数据中的具体证据\n\n");
         sb.append("步骤5：生成因果链\n");
-        sb.append("- 每条因果链必须引用至少 1 个具体 recordId\n");
+        sb.append("- 每条因果链必须引用至少 1 个本次请求内的记录序号\n");
         sb.append("- 因果链中的 A/B/C 描述必须来自原始记录文本，不得编造\n\n");
 
         sb.append("## 严格限制\n");
@@ -508,7 +454,7 @@ public class AiReportService {
         sb.append("      \"behavior\": \"必须来自原始记录的行为描述文本\",\n");
         sb.append("      \"consequence\": \"必须来自原始记录的后果描述文本\",\n");
         sb.append("      \"maintainingCycle\": \"基于A→B→C推断的强化机制说明\",\n");
-        sb.append("      \"recordIds\": [1001, 1002]  // 必须引用至少1个真实recordId，不得编造\n");
+        sb.append("      \"recordIds\": [1, 2]  // 引用本次请求内的记录序号，不得编造\n");
         sb.append("    }\n");
         sb.append("  ],\n");
         sb.append("  \"antecedentInterventions\": [\n");
@@ -531,7 +477,7 @@ public class AiReportService {
         sb.append("}\n");
 
         sb.append("\n---\n输入数据：\n\n");
-        sb.append("周期：").append(dateLabel).append("（").append(rangeLabel).append("）\n\n");
+        sb.append("周期：").append(dateLabel).append("\n\n");
 
         sb.append("行为频次统计：\n");
         if (stats.isEmpty()) {
@@ -547,46 +493,20 @@ public class AiReportService {
         long quickCount = records.size() - detailCount;
         sb.append("\n行为记录（共").append(records.size()).append("条，详录").append(detailCount)
                 .append("条，快录").append(quickCount).append("条）：\n");
-        // 使用 period 参数判断是否为学期报告，而非字符串匹配
         boolean isSemester = "SEMESTER".equalsIgnoreCase(period);
-        // 学期报告增加记录限制到200条，以提供更全面的分析样本
-        int maxRecords = Math.min(records.size(), isSemester ? 200 : 50);
-        for (int i = 0; i < maxRecords; i++) {
+        for (int i = 0; i < records.size(); i++) {
             BehaviorRecordItem r = records.get(i);
-            sb.append("记录").append(r.recordId());
+            long relativeDay = ChronoUnit.DAYS.between(rangeStart, r.recordDate()) + 1;
+            sb.append("记录").append(i + 1).append(r.hasDetail() ? "【详录】" : "【快录】");
+            sb.append("：周期第").append(relativeDay).append("天，行为：").append(r.behaviorLabel());
             if (r.hasDetail()) {
-                sb.append("【详录】");
-            } else {
-                sb.append("【快录】");
+                appendObservation(sb, "前因标签", r.antecedentTags());
+                appendObservation(sb, "表现类别", r.subBehaviorLabel());
+                appendObservation(sb, "结果标签", r.consequenceTags());
+                appendObservation(sb, "功能代码", r.functionCode());
             }
-            sb.append("：").append(r.recordDate()).append(" ")
-                    .append(r.courseLabel()).append("/").append(r.environmentLabel())
-                    .append("，行为：").append(r.behaviorLabel());
-            if (r.hasDetail()) {
-                // 详录：输出完整ABC信息（使用语义感知截断）
-                if (r.functionCode() != null && !r.functionCode().isEmpty()) {
-                    sb.append("，功能代码：").append(r.functionCode());
-                }
-                if (r.antecedentText() != null && !r.antecedentText().isEmpty()) {
-                    sb.append("，前因：").append(truncateAtSentence(r.antecedentText(), 200));
-                }
-                if (r.behaviorDescription() != null && !r.behaviorDescription().isEmpty()) {
-                    sb.append("，表现：").append(truncateAtSentence(r.behaviorDescription(), 200));
-                }
-                if (r.consequenceText() != null && !r.consequenceText().isEmpty()) {
-                    sb.append("，结果：").append(truncateAtSentence(r.consequenceText(), 200));
-                }
-                if (r.assistanceResultText() != null && !r.assistanceResultText().isEmpty()) {
-                    sb.append("，辅助效果：").append(truncateAtSentence(r.assistanceResultText(), 150));
-                }
-            } else {
-                // 快录：仅输出持续时间
-                if (r.durationMinutes() != null) {
-                    sb.append("，持续：").append(r.durationMinutes()).append("分钟");
-                }
-                if (r.stageLabel() != null && !r.stageLabel().isEmpty()) {
-                    sb.append("，阶段：").append(r.stageLabel());
-                }
+            if (r.durationMinutes() != null) {
+                sb.append("，持续：").append(r.durationMinutes()).append("分钟");
             }
             sb.append("\n");
         }
@@ -605,7 +525,13 @@ public class AiReportService {
 
     // ======================== 模板报告（API 不可用时的 fallback） ========================
 
-    private AiReportResponse buildTemplateReport(String dateLabel, String rangeLabel,
+    private static void appendObservation(StringBuilder prompt, String label, String value) {
+        if (value != null && !value.isBlank()) {
+            prompt.append("，").append(label).append("：").append(value);
+        }
+    }
+
+    private AiReportResponse buildTemplateReport(String dateLabel,
                                                   List<BehaviorStatItem> stats,
                                                   List<BehaviorRecordItem> records) {
         // 1. 推断最可能的功能
@@ -630,7 +556,7 @@ public class AiReportService {
         if (detailCount < 3) {
             reasoning.append("详录样本有限（不足3条），推断结果仅供参考。建议继续积累ABC详录数据以获得更精准的分析。");
         }
-        reasoning.append("当前为模板报告（未启用大模型），建议配置 API Key 获取更精准的分析。");
+        reasoning.append("当前为规则模板报告，请结合实际课堂观察人工复核。");
 
         HypothesizedFunction hf = new HypothesizedFunction(
                 topFunc, funcLabel, cr.confidence(), cr.level(),
@@ -646,7 +572,7 @@ public class AiReportService {
         // 5. 替代行为
         List<ReplacementBehaviorItem> replacements = buildTemplateReplacements(topFunc, records);
 
-        return new AiReportResponse(hf, chains, interventions, replacements);
+        return new AiReportResponse(hf, chains, interventions, replacements, false);
     }
 
     private List<CausalChainItem> buildTemplateChains(List<BehaviorRecordItem> records) {
@@ -664,9 +590,9 @@ public class AiReportService {
             for (int i = 0; i < limit; i++) {
                 BehaviorRecordItem r = records.get(i);
                 chains.add(new CausalChainItem(
-                        r.antecedentText() != null ? r.antecedentText() : "（未记录前因）",
-                        r.behaviorLabel() + "：" + (r.behaviorDescription() != null ? r.behaviorDescription() : ""),
-                        r.consequenceText() != null ? r.consequenceText() : "（未记录结果）",
+                        r.antecedentTags() != null ? r.antecedentTags() : "（无可用前因标签）",
+                        r.subBehaviorLabel() == null ? r.behaviorLabel() : r.behaviorLabel() + "：" + r.subBehaviorLabel(),
+                        r.consequenceTags() != null ? r.consequenceTags() : "（无可用结果标签）",
                         "需更多数据确认维持机制",
                         List.of(r.recordId())
                 ));
@@ -683,9 +609,9 @@ public class AiReportService {
         for (int i = 0; i < limit; i++) {
             BehaviorRecordItem r = topGroup.get(i);
             chains.add(new CausalChainItem(
-                    r.antecedentText() != null ? r.antecedentText() : "（未记录前因）",
-                    r.behaviorLabel() + "：" + (r.behaviorDescription() != null ? r.behaviorDescription() : ""),
-                    r.consequenceText() != null ? r.consequenceText() : "（未记录结果）",
+                    r.antecedentTags() != null ? r.antecedentTags() : "（无可用前因标签）",
+                    r.subBehaviorLabel() == null ? r.behaviorLabel() : r.behaviorLabel() + "：" + r.subBehaviorLabel(),
+                    r.consequenceTags() != null ? r.consequenceTags() : "（无可用结果标签）",
                     "需结合更多数据确认该行为模式的维持机制",
                     List.of(r.recordId())
             ));
@@ -789,11 +715,6 @@ public class AiReportService {
     }
 
     // ======================== 工具方法 ========================
-
-    private static String truncate(String s, int maxLen) {
-        if (s == null) return "";
-        return s.length() <= maxLen ? s : s.substring(0, maxLen - 3) + "...";
-    }
 
     private DateRange resolveRange(String period, LocalDate ref) {
         String upper = period.toUpperCase();

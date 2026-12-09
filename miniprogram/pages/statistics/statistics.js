@@ -2,7 +2,8 @@
 // 学生评估页：日报/周报/月报/学期报告
 const recordApi = require('../../api/record');
 const aiApi = require('../../api/ai');
-const aiMock = require('../../mock/ai-report');
+const { AI_NOTICE, TEMPLATE_NOTICE, TEACHING_NOTICE } = require('../../utils/privacy');
+const { buildReportHtml } = require('../../utils/report-export');
 const { today, currentSemester } = require('../../utils/datetime');
 
 function pct(a, b) { return b ? Math.round(a / b * 100) : 0; }
@@ -14,10 +15,7 @@ function pct(a, b) { return b ? Math.round(a / b * 100) : 0; }
  */
 function transformAiReport(report) {
   if (!report) return null;
-  // 如果已经是三维度格式（mock 数据），直接返回
-  if (report.behaviorChanges) return report;
-  // 如果是 SEAT 格式（后端真实数据），进行转换
-  if (!report.hypothesizedFunction) return report;
+  if (!report.hypothesizedFunction) return null;
 
   var hf = report.hypothesizedFunction;
   var chains = report.causalChainAnalysis || [];
@@ -60,7 +58,7 @@ function transformAiReport(report) {
   }
   attentionConcerns.push({
     title: '人工审核提醒',
-    content: '本报告由AI基于输入的结构化观察数据自动生成，不包含任何医学诊断，不能替代专业评估。请资源教师、影子老师及相关专业人员在实施干预建议前，结合学生实际日常表现进行人工审核与调整。'
+    content: TEACHING_NOTICE
   });
 
   // 3. alternativeSuggestions：前因干预 + 替代行为
@@ -82,6 +80,10 @@ function transformAiReport(report) {
   }
 
   return {
+    aiGenerated: report.aiGenerated === true,
+    canExport: typeof report.aiGenerated === 'boolean',
+    notice: report.aiGenerated === true ? AI_NOTICE : report.aiGenerated === false ? TEMPLATE_NOTICE :
+      '报告来源无法核实，仅供教学参考，需人工复核',
     behaviorChanges: behaviorChanges,
     attentionConcerns: attentionConcerns,
     alternativeSuggestions: alternativeSuggestions
@@ -97,7 +99,7 @@ Page({
     // 周报/月报/学期特有
     statusDist: { incomplete: 0, assisted: 0, independent: 0 },
     // AI 三维度报告
-    aiReport: null, aiReportLoading: false,
+    aiReport: null, aiReportLoading: false, exportingReport: false,
     semesterOptions: [
       { label: '2025年秋季学期 (9月-1月)', start: '2025-09-01' },
       { label: '2026年春季学期 (2月-6月)', start: '2026-02-01' }
@@ -112,14 +114,18 @@ Page({
     }
   },
 
-  onShow() { console.log('[statistics] onShow, view:', this.data.view); this.loadData(this.data.view); },
+  onShow() { this.loadData(this.data.view); },
+  onHide() {
+    this._loadVersion = (this._loadVersion || 0) + 1;
+    this.setData({ aiReport: null, aiReportLoading: false });
+  },
   onPullDownRefresh() { this.loadData(this.data.view).then(function () { wx.stopPullDownRefresh(); }); },
 
   onSemesterChange(e) {
     var idx = Number(e.detail.value);
     if (idx === this.data.semesterIndex) return;
     this.setData({ semesterIndex: idx });
-    this.loadSemester();
+    this.loadData('semester');
   },
 
   onSwitchView(e) {
@@ -129,15 +135,16 @@ Page({
   },
 
   async loadData(view) {
-    if (view === 'semester') { this.loadSemester(); return; }
+    const loadVersion = (this._loadVersion || 0) + 1;
+    this._loadVersion = loadVersion;
+    this.setData({ loading: true, empty: false, aiReport: null, aiReportLoading: false });
+    if (view === 'semester') return this.loadSemester(loadVersion);
     var pm = { daily: 'DAILY', weekly: 'WEEKLY', monthly: 'MONTHLY' };
     var period = pm[view]; if (!period) return;
-    this.setData({ loading: true, empty: false });
     try {
-      console.log('[statistics] _loadPeriod enter, view:', view);
       var refDate = today();
-      console.log('[statistics] refDate:', refDate);
       var stats = await recordApi.getEvaluationStats(period, refDate);
+      if (this._loadVersion !== loadVersion) return;
       var items = (stats && stats.items) || [];
       var total = stats ? stats.totalCount : 0;
       var ov = stats ? stats.overview : null;
@@ -170,10 +177,10 @@ Page({
 
       // 周报/月报：只调 AI 接口（详细图表在随班记录页查看）
       if (view !== 'daily') {
-        this._loadAiReport(view === 'weekly' ? 'WEEKLY' : 'MONTHLY', refDate);
+        this._loadAiReport(period, refDate, loadVersion);
       }
     } catch (err) {
-      console.error('[statistics] _loadPeriod error:', err);
+      if (this._loadVersion !== loadVersion) return;
       this.setData({ loading: false, empty: false });
       if (err && err.code !== 40101) wx.showToast({ title: '加载失败', icon: 'none' });
     }
@@ -198,56 +205,69 @@ Page({
     });
   },
 
-  /**
-   * 加载 AI 分析报告（优先后端，失败 fallback 到 mock）
-   * @param {string} period - 'WEEKLY' | 'MONTHLY' | 'SEMESTER'
-   * @param {string} [referenceDate] - 参考日期，用于确保统计和 AI 报告使用相同的日期范围
-   */
-  async _loadAiReport(period, referenceDate) {
-    if (this._aiLoading) return;
-    this._aiLoading = true;
-    this.setData({ aiReport: null, aiReportLoading: true });
+  async _loadAiReport(period, referenceDate, loadVersion) {
+    this.setData({ aiReportLoading: true });
     try {
-      var ds = referenceDate || today();
-      console.log('[statistics] _loadAiReport enter, period:', period, 'refDate:', ds);
-      var report;
-      try {
-        report = await aiApi.getAiReport(period, ds);
-        console.log('[statistics] AI API response:', report);
-        // 将后端 SEAT 格式转换为前端三维度格式
-        report = transformAiReport(report);
-        console.log('[statistics] AI report transformed:', report);
-      } catch (_apiErr) {
-        console.warn('[statistics] AI API failed, using mock data:', _apiErr);
-        if (period === 'SEMESTER') {
-          report = aiMock.SEMESTER;
-        } else if (period === 'WEEKLY') {
-          report = aiMock.WEEKLY;
-        } else {
-          report = aiMock.MONTHLY;
-        }
+      const report = transformAiReport(await aiApi.getAiReport(period, referenceDate));
+      if (this._loadVersion === loadVersion) this.setData({ aiReport: report });
+    } catch (_error) {
+      if (this._loadVersion === loadVersion) {
+        wx.showToast({ title: 'AI分析加载失败，请稍后重试', icon: 'none' });
       }
-      console.log('[statistics] setting aiReport to:', !!report, 'keys:', report && Object.keys(report));
-      this.setData({ aiReport: report });
-      console.log('[statistics] aiReport set complete');
-    } catch (err) {
-      console.error('[statistics] _loadAiReport error:', err);
-      this.setData({ aiReport: null });
     } finally {
-      this._aiLoading = false;
-      this.setData({ aiReportLoading: false });
+      if (this._loadVersion === loadVersion) this.setData({ aiReportLoading: false });
     }
   },
 
-  async loadSemester() {
-    this._aiLoading = false;
-    this.setData({ loading: true, empty: false, aiReport: null, aiReportLoading: false });
+  onExportReport() {
+    const report = this.data.aiReport;
+    if (!report || !report.canExport || this.data.exportingReport) return;
+    if (typeof wx.shareFileMessage !== 'function') {
+      wx.showToast({ title: '当前微信版本不支持导出', icon: 'none' });
+      return;
+    }
+    const reportId = Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
+    const filePath = wx.env.USER_DATA_PATH + '/teaching-report-' + reportId + '.html';
+    const files = wx.getFileSystemManager();
+    const loadVersion = this._loadVersion;
+    this.setData({ exportingReport: true });
+    files.writeFile({
+      filePath,
+      data: buildReportHtml(report, reportId),
+      encoding: 'utf8',
+      success: () => {
+        if (this._loadVersion !== loadVersion) {
+          files.unlink({ filePath });
+          this.setData({ exportingReport: false });
+          return;
+        }
+        wx.shareFileMessage({
+          filePath,
+          fileName: '教学分析报告.html',
+          fail: error => {
+            if (!/cancel/i.test(error.errMsg || '')) {
+              wx.showToast({ title: '报告导出失败', icon: 'none' });
+            }
+          },
+          complete: () => {
+            files.unlink({ filePath });
+            this.setData({ exportingReport: false });
+          }
+        });
+      },
+      fail: () => {
+        this.setData({ exportingReport: false });
+        wx.showToast({ title: '报告文件生成失败', icon: 'none' });
+      }
+    });
+  },
+
+  async loadSemester(loadVersion) {
     try {
       var sem = this.data.semesterOptions[this.data.semesterIndex];
       var refDate = sem.start;
-      console.log('[statistics] loadSemester enter, refDate:', refDate);
       var stats = await recordApi.getEvaluationStats('SEMESTER', refDate);
-      console.log('[statistics] loadSemester stats:', stats);
+      if (this._loadVersion !== loadVersion) return;
       var ov = stats ? stats.overview : null;
       var items = (stats && stats.items) || [];
       var total = stats ? stats.totalCount : 0;
@@ -265,12 +285,11 @@ Page({
         items: items,
         statusDist: { incomplete: incomplete, assisted: assisted, independent: independent }
       });
-      console.log('[statistics] semester loaded, items:', items.length, 'total:', total, 'ov:', ov);
 
       // 使用学期开始日期作为参考日期，确保与统计数据使用相同的日期范围
-      this._loadAiReport('SEMESTER', refDate);
+      this._loadAiReport('SEMESTER', refDate, loadVersion);
     } catch (err) {
-      console.error('[statistics] loadSemester error:', err);
+      if (this._loadVersion !== loadVersion) return;
       this.setData({ loading: false, empty: false });
       if (err && err.code !== 40101) wx.showToast({ title: '加载失败', icon: 'none' });
     }

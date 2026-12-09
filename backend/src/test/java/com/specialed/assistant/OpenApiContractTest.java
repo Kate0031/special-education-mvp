@@ -34,7 +34,9 @@ class OpenApiContractTest {
                     .filter(methods::contains)
                     .count();
             assertThat(paths).containsKey("/student-evaluation/daily-evaluation");
-            assertThat(operationCount).isEqualTo(33);
+            assertThat(paths).containsKeys("/ai/report", "/me/students/{studentId}/guardian-consent",
+                    "/me/students/{studentId}/deletion-request");
+            assertThat(operationCount).isEqualTo(44);
             assertThat(securitySchemes).containsKey("bearerAuth");
             assertThat(document.toString()).doesNotContain("TeacherIdHeader", "UnauthorizedTeacher");
         }

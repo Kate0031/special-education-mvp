@@ -46,10 +46,15 @@ public class AuthService {
 
     public OnboardingParams parseOnboardingParams(String raw) {
         try {
-            return new ObjectMapper().readValue(raw, OnboardingParams.class);
+            var json = new ObjectMapper();
+            var body = json.readTree(raw);
+            var confirmed = body.path("guardianConsentConfirmed");
+            OnboardingParams params = json.treeToValue(body, OnboardingParams.class);
+            params.setGuardianConsentConfirmed(confirmed.isBoolean() && confirmed.asBoolean());
+            return params;
         } catch (Exception e) {
             throw new BusinessException(HttpStatus.BAD_REQUEST, ErrorCode.VALIDATION_ERROR,
-                    "请求体格式不正确: " + e.getMessage());
+                    "请求体格式不正确");
         }
     }
 
@@ -59,6 +64,10 @@ public class AuthService {
         if (params.getWechatCode() == null || params.getWechatCode().isBlank()) {
             throw new BusinessException(HttpStatus.BAD_REQUEST, ErrorCode.VALIDATION_ERROR,
                     "缺少微信授权码（wechatCode）");
+        }
+        if (!params.isGuardianConsentConfirmed()) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST, ErrorCode.VALIDATION_ERROR,
+                    "请确认学校已取得监护人书面同意");
         }
         WechatCodeSession wechatSession = wechatClient.exchange(params.getWechatCode().trim());
         LocalDateTime now = LocalDateTime.now();

@@ -22,6 +22,7 @@ public class OnboardingParams {
     private String languageComprehension;
     private String expressionAbility;
     private String hobbies;
+    private boolean guardianConsentConfirmed;
 
     public Long getUserId() { return userId; }
     public void setUserId(Long v) { this.userId = v; }
@@ -65,4 +66,6 @@ public class OnboardingParams {
     public void setExpressionAbility(String v) { this.expressionAbility = v; }
     public String getHobbies() { return hobbies; }
     public void setHobbies(String v) { this.hobbies = v; }
+    public boolean isGuardianConsentConfirmed() { return guardianConsentConfirmed; }
+    public void setGuardianConsentConfirmed(boolean v) { this.guardianConsentConfirmed = v; }
 }

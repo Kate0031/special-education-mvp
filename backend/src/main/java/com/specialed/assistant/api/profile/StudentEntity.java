@@ -1,5 +1,7 @@
 package com.specialed.assistant.api.profile;
 
+import java.time.LocalDateTime;
+
 public class StudentEntity {
     private Long id;
     private String studentCode;
@@ -15,6 +17,8 @@ public class StudentEntity {
     private String languageComprehension;
     private String expressionAbility;
     private String hobbies;
+    private LocalDateTime guardianConsentConfirmedAt;
+    private LocalDateTime guardianDeleteRequestedAt;
 
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
@@ -44,4 +48,8 @@ public class StudentEntity {
     public void setExpressionAbility(String v) { this.expressionAbility = v; }
     public String getHobbies() { return hobbies; }
     public void setHobbies(String v) { this.hobbies = v; }
+    public LocalDateTime getGuardianConsentConfirmedAt() { return guardianConsentConfirmedAt; }
+    public void setGuardianConsentConfirmedAt(LocalDateTime value) { guardianConsentConfirmedAt = value; }
+    public LocalDateTime getGuardianDeleteRequestedAt() { return guardianDeleteRequestedAt; }
+    public void setGuardianDeleteRequestedAt(LocalDateTime value) { guardianDeleteRequestedAt = value; }
 }

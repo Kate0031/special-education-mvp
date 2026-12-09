@@ -1,5 +1,7 @@
 // components/ai-report/ai-report.js
 // SEAT 框架 AI 分析报告组件
+const { AI_NOTICE, TEMPLATE_NOTICE, TEACHING_NOTICE } = require('../../utils/privacy');
+
 Component({
   properties: {
     report: {
@@ -9,6 +11,9 @@ Component({
   },
 
   data: {
+    aiNotice: AI_NOTICE,
+    templateNotice: TEMPLATE_NOTICE,
+    teachingNotice: TEACHING_NOTICE,
     confidenceColor: '#9ca3af',
     confidenceText: '低',
     difficultyMap: {

@@ -1,7 +1,7 @@
 <!-- 启动页 -->
 <view class="splash" wx:if="{{step === 'splash'}}">
   <view class="splash-logo" bindtap="onDevTap">特</view>
-  <view class="splash-title">特教课堂助手</view>
+  <view class="splash-title">特殊教育智能辅助干预系统</view>
   <view class="splash-sub">Special Education Assistant</view>
   <view class="loading-dot"></view>
 </view>
@@ -9,13 +9,14 @@
 <!-- 微信登录 -->
 <view class="login-card" wx:if="{{step === 'login'}}">
   <view class="avatar-placeholder">特</view>
-  <view class="nickname">特教课堂助手</view>
-  <view class="hint">申请使用你的微信头像和昵称</view>
+  <view class="nickname">特殊教育智能辅助干预系统</view>
+  <view class="hint">使用微信身份登录</view>
   <button class="wechat-btn" bindtap="handleWechatLogin" loading="{{submitting}}">
     <text wx:if="{{!submitting}}">微信授权登录</text>
     <text wx:else>登录中…</text>
   </button>
   <view class="dev-link" bindtap="onDevTap">开发模式</view>
+  <navigator class="dev-link" url="/pages/privacy/privacy">隐私与使用说明</navigator>
 </view>
 
 <!-- 完善个人信息 -->
@@ -43,6 +44,12 @@
 
 <!-- 填写学生信息 -->
 <scroll-view scroll-y class="onboard-scroll" wx:if="{{step === 'student'}}">
+  <view class="ob-card">
+    <navigator url="/pages/privacy/privacy">查看隐私与使用说明</navigator>
+    <checkbox-group bindchange="onGuardianConsentChange">
+      <label><checkbox value="confirmed" checked="{{guardianConsentConfirmed}}" />我确认学校已取得监护人书面同意</label>
+    </checkbox-group>
+  </view>
   <view class="ob-header">
     <view class="ob-title">填写孩子信息</view>
     <view class="ob-sub">请完善孩子的详细信息</view>
@@ -105,7 +112,7 @@
 <view class="login-page flex-column" wx:if="{{step === 'dev'}}">
   <view class="logo-area flex-column flex-center">
     <view class="logo flex-center">特</view>
-    <view class="app-name">特教课堂助手</view>
+    <view class="app-name">特殊教育智能辅助干预系统</view>
     <view class="app-sub">开发模式 · 选择身份进入</view>
   </view>
   <view class="teacher-list">

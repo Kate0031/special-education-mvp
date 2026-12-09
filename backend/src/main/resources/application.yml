@@ -27,7 +27,7 @@ wechat:
 
 # ===== AI 配置 =====
 ai:
-  base-url: ${AI_BASE_URL:https://api.anthropic.com/v1/messages}
+  base-url: ${AI_BASE_URL:https://open.bigmodel.cn/api/paas/v4/chat/completions}
   api-key: ${AI_API_KEY:}
-  model: ${AI_MODEL:claude-sonnet-5}
+  model: ${AI_MODEL:glm-4-flash}
   max-tokens: ${AI_MAX_TOKENS:2048}

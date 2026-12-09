@@ -85,9 +85,11 @@
     <insert id="insertStudent" useGeneratedKeys="true" keyProperty="studentId" keyColumn="id"
             parameterType="com.specialed.assistant.auth.OnboardingParams">
         INSERT INTO student (student_code, name, gender, age, class_name, disability_type, remark,
-          social_adaptation, self_management, cognitive_level, language_comprehension, expression_ability, hobbies)
+          social_adaptation, self_management, cognitive_level, language_comprehension, expression_ability, hobbies,
+          guardian_consent_confirmed_at, guardian_consent_confirmed_by)
         VALUES (#{studentCode}, #{studentName}, #{studentGender}, #{studentAge}, #{studentClassName}, #{disabilityType}, #{studentRemark},
-          #{socialAdaptation}, #{selfManagement}, #{cognitiveLevel}, #{languageComprehension}, #{expressionAbility}, #{hobbies})
+          #{socialAdaptation}, #{selfManagement}, #{cognitiveLevel}, #{languageComprehension}, #{expressionAbility}, #{hobbies},
+          CURRENT_TIMESTAMP(3), #{userId})
     </insert>
 
     <!-- onboarding: 关联教师-学生 -->

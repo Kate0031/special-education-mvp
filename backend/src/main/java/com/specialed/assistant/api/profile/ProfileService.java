@@ -33,9 +33,32 @@ public class ProfileService {
         return new MyProfile(toProfile(user), toSummary(current), current == null && students.size() > 1);
     }
 
-    public List<StudentSummary> listStudents(Long userId) {
+    public List<StudentListItem> listStudents(Long userId) {
         requireUser(userId);
-        return mapper.findBoundStudents(userId).stream().map(this::toSummary).toList();
+        return mapper.findBoundStudents(userId).stream()
+                .map(s -> new StudentListItem(s.getId(), s.getStudentCode(), maskName(s.getName())))
+                .toList();
+    }
+
+    private static String maskName(String name) {
+        String value = name == null ? "" : name.strip();
+        return value.isEmpty() ? "*" : value.substring(0, value.offsetByCodePoints(0, 1)) + "*";
+    }
+
+    public boolean canSendStudentDataToModel(Long userId, Long studentId) {
+        return mapper.canSendStudentDataToModel(userId, studentId);
+    }
+
+    @Transactional
+    public StudentDetail confirmGuardianConsent(Long userId, Long studentId) {
+        mapper.confirmGuardianConsent(userId, studentId);
+        return getStudentDetail(userId, studentId);
+    }
+
+    @Transactional
+    public StudentDetail requestStudentDeletion(Long userId, Long studentId) {
+        mapper.requestStudentDeletion(userId, studentId);
+        return getStudentDetail(userId, studentId);
     }
 
     @Transactional
@@ -113,7 +136,12 @@ public class ProfileService {
         if (r.hobbies() != null) s.setHobbies(r.hobbies());
         mapper.updateStudent(s); return toDetail(mapper.findStudentById(studentId));
     }
-    public StudentSummary createStudent(Long userId, UpdateStudentRequest r) {
+    @Transactional
+    public StudentSummary createStudent(Long userId, UpdateStudentRequest r, boolean guardianConsentConfirmed) {
+        if (!guardianConsentConfirmed) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST, ErrorCode.VALIDATION_ERROR,
+                    "请确认学校已取得监护人书面同意");
+        }
         requireUser(userId); StudentEntity s = new StudentEntity();
         s.setStudentCode("s"+String.format("%03d", authMapper.nextStudentSeq()));
         s.setName(r.name()); s.setGender(r.gender()!=null?r.gender().name():null); s.setAge(r.age());
@@ -123,6 +151,7 @@ public class ProfileService {
         s.setExpressionAbility(r.expressionAbility()); s.setHobbies(r.hobbies());
         mapper.insertStudent(s);
         mapper.insertUserStudent(userId, s.getId());
+        mapper.confirmGuardianConsent(userId, s.getId());
         mapper.upsertCurrentStudent(userId, s.getId()); return toSummary(s);
     }
     public void updateProfile(Long userId, UpdateProfileRequest r) {
@@ -137,7 +166,8 @@ public class ProfileService {
         return new StudentDetail(s.getId(), s.getStudentCode(), s.getName(), g, s.getAge(),
                 s.getClassName(), s.getDisabilityType(), s.getRemark(), s.getSocialAdaptation(),
                 s.getSelfManagement(), s.getCognitiveLevel(), s.getLanguageComprehension(),
-                s.getExpressionAbility(), s.getHobbies());
+                s.getExpressionAbility(), s.getHobbies(),
+                s.getGuardianConsentConfirmedAt() != null, s.getGuardianDeleteRequestedAt() != null);
     }
     private StudentEntity requireStudent(Long id) {
         StudentEntity s = mapper.findStudentById(id);

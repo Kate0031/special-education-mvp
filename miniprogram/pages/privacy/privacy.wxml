@@ -1,0 +1,18 @@
+<view class="privacy">
+  <view class="card">
+    <view class="heading">教学用途</view>
+    <text>{{teachingNotice}}</text>
+  </view>
+  <view class="card">
+    <view class="heading">采集范围与用途</view>
+    <text>由学校组织收集教学支持和统计分析所需的教师身份、学生档案、课堂行为记录和每日评价。学校应先告知监护人用途、处理方式和保护措施，再取得书面同意并由录入人员确认。请仅填写教学所需信息。</text>
+  </view>
+  <view class="card">
+    <view class="heading">未成年人信息</view>
+    <text>学生资料仅供与该学生绑定的账号访问。切换列表遮盖学生姓名，导出报告省略学生身份、学校、班级和原始记录编号。学校按教学需要和适用规定确定保留期限，到期由授权人员审核删除。监护人可联系学校负责教师，或由已绑定账号在学生档案中提交删除请求，由学校核实身份后处理。</text>
+  </view>
+  <view class="card">
+    <view class="heading">第三方服务与 AI 报告</view>
+    <text>微信登录仅提取 openid 和 unionid。确认监护人书面同意后，报告服务才可将行为频次、受控标签和相对时序发送至配置的模型服务。模型请求省略身份和原始自由文本。报告会标明内容来源，模型输出需由教师复核。</text>
+  </view>
+</view>

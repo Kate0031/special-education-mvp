@@ -1,6 +1,7 @@
 package com.specialed.assistant;
 
 import com.specialed.assistant.api.aireport.AiReportMapper;
+import com.specialed.assistant.api.profile.ProfileMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -15,6 +16,7 @@ import tools.jackson.databind.ObjectMapper;
 
 import javax.sql.DataSource;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -42,8 +44,44 @@ class V2ApiIntegrationTest {
     @Autowired
     private AiReportMapper aiReportMapper;
 
+    @Autowired
+    private ProfileMapper profileMapper;
+
     private JdbcTemplate jdbc;
     private long standardGoalId;
+
+    @Test
+    void studentPrivacyActionsRespectBindingAndStopModelAccessAfterADeletionRequest() throws Exception {
+        assertThat(profileMapper.canSendStudentDataToModel(1L, 1L)).isFalse();
+        mockMvc.perform(get("/me/students").header(TEACHER_HEADER, "t001"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].name").value("小*"))
+                .andExpect(jsonPath("$.data[0].remark").doesNotHaveJsonPath());
+
+        mockMvc.perform(post("/me/students/1/guardian-consent").header(TEACHER_HEADER, "t003"))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(post("/me/students/1/deletion-request").header(TEACHER_HEADER, "t003"))
+                .andExpect(status().isNotFound());
+
+        mockMvc.perform(post("/me/students/1/guardian-consent").header(TEACHER_HEADER, "t001"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.guardianConsentConfirmed").value(true))
+                .andExpect(jsonPath("$.data.deletionRequested").value(false));
+        assertThat(profileMapper.canSendStudentDataToModel(1L, 1L)).isTrue();
+
+        mockMvc.perform(post("/me/students/1/deletion-request").header(TEACHER_HEADER, "t001"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.deletionRequested").value(true));
+        assertThat(profileMapper.canSendStudentDataToModel(1L, 1L)).isFalse();
+        mockMvc.perform(post("/me/students/1/guardian-consent").header(TEACHER_HEADER, "t001"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.deletionRequested").value(true));
+        mockMvc.perform(post("/ai/report").header(TEACHER_HEADER, "t001")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"period\":\"WEEKLY\",\"referenceDate\":\"2026-07-17\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.aiGenerated").value(false));
+    }
 
     @BeforeEach
     void prepareReferenceData() {
@@ -400,10 +438,8 @@ class V2ApiIntegrationTest {
                 .filter(value -> value.getRecordId() == recordId)
                 .findFirst()
                 .orElseThrow();
-        org.assertj.core.api.Assertions.assertThat(aiRow.getAntecedentText())
-                .isEqualTo("任务难度过高/无法理解；其他：临时更换座位");
-        org.assertj.core.api.Assertions.assertThat(aiRow.getConsequenceText())
-                .isEqualTo("语言安抚/情绪疏导；其他：联系家长共同处理");
+        assertThat(aiRow.getAntecedentTags()).isEqualTo("任务难度过高/无法理解");
+        assertThat(aiRow.getConsequenceTags()).isEqualTo("语言安抚/情绪疏导");
 
         mockMvc.perform(put("/behavior-records/{id}/details", recordId)
                         .header(TEACHER_HEADER, "t001")

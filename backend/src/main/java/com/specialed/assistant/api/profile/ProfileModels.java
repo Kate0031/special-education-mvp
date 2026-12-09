@@ -53,11 +53,14 @@ public final class ProfileModels {
     ) {
     }
 
+    public record StudentListItem(Long id, String studentCode, String name) {}
+
     public record StudentDetail(
             Long id, String studentCode, String name, Gender gender, Integer age,
             String className, String disabilityType, String remark,
             String socialAdaptation, String selfManagement, String cognitiveLevel,
-            String languageComprehension, String expressionAbility, String hobbies
+            String languageComprehension, String expressionAbility, String hobbies,
+            boolean guardianConsentConfirmed, boolean deletionRequested
     ) {}
 
     public record UpdateStudentRequest(

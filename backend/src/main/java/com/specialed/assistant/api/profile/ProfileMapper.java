@@ -11,6 +11,9 @@ public interface ProfileMapper {
     List<StudentEntity> findBoundStudents(Long userId);
     StudentEntity findCurrentStudent(Long userId);
     boolean existsBinding(@Param("userId") Long userId, @Param("studentId") Long studentId);
+    boolean canSendStudentDataToModel(@Param("userId") Long userId, @Param("studentId") Long studentId);
+    int confirmGuardianConsent(@Param("userId") Long userId, @Param("studentId") Long studentId);
+    int requestStudentDeletion(@Param("userId") Long userId, @Param("studentId") Long studentId);
     int upsertCurrentStudent(@Param("userId") Long userId, @Param("studentId") Long studentId);
     int insertUserStudent(@Param("userId") Long userId, @Param("studentId") Long studentId);
     StudentEntity findStudentById(@Param("id") Long id);

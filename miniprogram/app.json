@@ -4,10 +4,11 @@
     "pages/records/records",
     "pages/plans/plans",
     "pages/statistics/statistics",
-    "pages/profile/profile"
+    "pages/profile/profile",
+    "pages/privacy/privacy"
   ],
   "window": {
-    "navigationBarTitleText": "特教课堂助手",
+    "navigationBarTitleText": "特殊教育智能辅助干预系统",
     "navigationBarBackgroundColor": "#ffffff",
     "navigationBarTextStyle": "black",
     "backgroundColor": "#EEF0F4"

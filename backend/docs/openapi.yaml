@@ -119,10 +119,16 @@ paths:
               type: object
               required: [wechatCode, teacherName, school, studentName, guardianConsentConfirmed]
               properties:
-                wechatCode: {type: string}
-                teacherName: {type: string}
-                school: {type: string}
-                studentName: {type: string}
+                wechatCode: {type: string, pattern: '\S'}
+                teacherName: {type: string, maxLength: 64, pattern: '\S'}
+                school: {type: string, maxLength: 128, pattern: '\S'}
+                studentName: {type: string, maxLength: 64, pattern: '\S'}
+                studentGender: {type: string, nullable: true, enum: [男, 女, MALE, FEMALE, null]}
+                studentAge:
+                  description: 首次登记兼容小程序输入框提交的数字字符串。
+                  oneOf:
+                    - {type: integer, minimum: 0, maximum: 255, nullable: true}
+                    - {type: string, pattern: '^([0-9]{1,2}|[01][0-9]{2}|2[0-4][0-9]|25[0-5])$'}
                 guardianConsentConfirmed: {type: boolean, enum: [true]}
       responses:
         '200':
@@ -200,11 +206,12 @@ paths:
         content:
           application/json:
             schema:
-              type: object
-              required: [name, guardianConsentConfirmed]
-              properties:
-                name: {type: string}
-                guardianConsentConfirmed: {type: boolean, enum: [true]}
+              allOf:
+                - $ref: '#/components/schemas/StudentEditableFields'
+                - type: object
+                  required: [name, guardianConsentConfirmed]
+                  properties:
+                    guardianConsentConfirmed: {type: boolean, enum: [true]}
       responses:
         '200':
           description: 登记成功
@@ -244,6 +251,8 @@ paths:
       responses:
         '200':
           $ref: '#/components/responses/BoundStudentDetails'
+        '400':
+          $ref: '#/components/responses/ValidationError'
         '401':
           $ref: '#/components/responses/UnauthorizedSession'
         '404':
@@ -723,9 +732,13 @@ paths:
                       data:
                         $ref: '#/components/schemas/AiReport'
         '400':
-          $ref: '#/components/responses/ValidationError'
+          $ref: '#/components/responses/BusinessValidationError'
         '401':
           $ref: '#/components/responses/UnauthorizedSession'
+        '404':
+          $ref: '#/components/responses/ResourceNotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
 
   /student-evaluation/statistics:
     get:
@@ -1671,9 +1684,9 @@ components:
     StudentEditableFields:
       type: object
       properties:
-        name: {type: string}
-        gender: {type: string, enum: [MALE, FEMALE], nullable: true}
-        age: {type: integer, nullable: true}
+        name: {type: string, maxLength: 64, pattern: '\S'}
+        gender: {type: string, enum: [MALE, FEMALE, null], nullable: true}
+        age: {type: integer, minimum: 0, maximum: 255, nullable: true}
         className: {type: string, nullable: true}
         disabilityType: {type: string, nullable: true}
         remark: {type: string, nullable: true}

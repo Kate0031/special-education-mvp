@@ -56,6 +56,27 @@ class AuthApiIntegrationTest {
     }
 
     @Test
+    void onboardingValidatesStudentBeforeWechatExchangeAndAcceptsMiniProgramInput() throws Exception {
+        var body = objectMapper.createObjectNode()
+                .put("wechatCode", "wx-register").put("school", "测试学校")
+                .put("teacherName", "老师").put("studentName", "学生")
+                .put("studentGender", "女").put("guardianConsentConfirmed", true);
+        for (String age : new String[]{"1.2", "-1", "256", "abc"}) {
+            mockMvc.perform(post("/auth/onboarding").contentType(MediaType.APPLICATION_JSON)
+                            .content(body.put("studentAge", age).toString()))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value(40001));
+        }
+        org.mockito.Mockito.verifyNoInteractions(wechatClient);
+        when(wechatClient.exchange("wx-register")).thenReturn(new WechatCodeSession("openid-register", null));
+        mockMvc.perform(post("/auth/onboarding").contentType(MediaType.APPLICATION_JSON)
+                        .content(body.put("studentAge", "9").toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.profile.currentStudent.age").value(9))
+                .andExpect(jsonPath("$.data.profile.currentStudent.gender").value("FEMALE"));
+    }
+
+    @Test
     void firstLoginBindsTeacherAndBearerTokenProtectsBusinessApis() throws Exception {
         when(wechatClient.exchange("wx-first")).thenReturn(
                 new WechatCodeSession("openid-first", "unionid-first"));

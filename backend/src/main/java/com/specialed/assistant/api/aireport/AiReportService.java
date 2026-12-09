@@ -80,50 +80,33 @@ public class AiReportService {
             dateLabel = "本周期";
         }
 
-        try {
-            if (userId == null) throw new IllegalArgumentException("userId 为空");
-            Long studentId = profileService.requireCurrentStudentId(userId);
-            DateRange range = resolveRange(period, referenceDate);
-
-            List<AiReportEntities.BehaviorStat> statRows = mapper.countBehaviors(studentId, range.start, range.end);
-            List<AiReportEntities.BehaviorRecordRow> recordRows = mapper.findBehaviorRecords(studentId, range.start, range.end);
-            
-            // 调试日志：打印查询到的记录数
-            log.info("AI报告查询到 {} 条统计行，{} 条记录行", 
-                statRows != null ? statRows.size() : 0,
-                recordRows != null ? recordRows.size() : 0);
-            
-            if (statRows != null && !statRows.isEmpty()) {
-                List<BehaviorStatItem> stats = new ArrayList<>();
-                for (AiReportEntities.BehaviorStat r : statRows) {
-                    stats.add(new BehaviorStatItem(r.getBehaviorCode(), r.getBehaviorLabel(), r.getCount()));
-                }
-                List<BehaviorRecordItem> records = new ArrayList<>();
-                if (recordRows != null) {
-                    for (AiReportEntities.BehaviorRecordRow r : recordRows) {
-                        records.add(new BehaviorRecordItem(
-                                r.getRecordId(), r.getBehaviorLabel(), r.getDurationMinutes(),
-                                r.getAntecedentTags(), r.getSubBehaviorLabel(), r.getConsequenceTags(),
-                                r.getFunctionCode(),
-                                r.getCourseLabel(), r.getEnvironmentLabel(), r.getRecordDate(),
-                                r.getHasDetail() != null && r.getHasDetail()));
-                    }
-                }
-
-                if (apiKey != null && !apiKey.isBlank() && profileService.canSendStudentDataToModel(userId, studentId)) {
-                    try {
-                        return callAi(dateLabel, period, range.start, stats, records);
-                    } catch (Exception e) {
-                        log.warn("AI调用失败，回落模板报告: {}", e.getClass().getSimpleName());
-                    }
-                }
-                return buildTemplateReport(dateLabel, stats, records);
-            }
-        } catch (Exception e) {
-            log.warn("数据查询失败，返回默认报告: {}", e.getClass().getSimpleName());
+        DateRange range = resolveRange(period, referenceDate);
+        Long studentId = profileService.requireCurrentStudentId(userId);
+        var statRows = mapper.countBehaviors(studentId, range.start, range.end);
+        if (statRows.isEmpty()) {
+            return empty();
+        }
+        List<BehaviorStatItem> stats = new ArrayList<>();
+        for (var r : statRows) {
+            stats.add(new BehaviorStatItem(r.getBehaviorCode(), r.getBehaviorLabel(), r.getCount()));
+        }
+        List<BehaviorRecordItem> records = new ArrayList<>();
+        for (var r : mapper.findBehaviorRecords(studentId, range.start, range.end)) {
+            records.add(new BehaviorRecordItem(
+                    r.getRecordId(), r.getBehaviorLabel(), r.getDurationMinutes(),
+                    r.getAntecedentTags(), r.getSubBehaviorLabel(), r.getConsequenceTags(),
+                    r.getFunctionCode(), r.getCourseLabel(), r.getEnvironmentLabel(),
+                    r.getRecordDate(), Boolean.TRUE.equals(r.getHasDetail())));
         }
 
-        return empty();
+        if (apiKey != null && !apiKey.isBlank() && profileService.canSendStudentDataToModel(userId, studentId)) {
+            try {
+                return callAi(dateLabel, period, range.start, stats, records);
+            } catch (Exception e) {
+                log.warn("AI调用失败，回落模板报告: {}", e.getClass().getSimpleName());
+            }
+        }
+        return buildTemplateReport(dateLabel, stats, records);
     }
 
     // ======================== 置信度计算 ========================

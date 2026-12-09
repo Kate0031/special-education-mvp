@@ -1,8 +1,7 @@
 package com.specialed.assistant.api.aireport;
 
-import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
-import jakarta.validation.constraints.Size;
+import jakarta.validation.constraints.Pattern;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -15,7 +14,7 @@ public final class AiReportModels {
 
     /** AI 报告请求 */
     public record AiReportRequest(
-            @NotBlank @Size(max = 16) String period,       // WEEKLY | MONTHLY | SEMESTER
+            @NotNull @Pattern(regexp = "WEEKLY|MONTHLY|SEMESTER") String period,
             @NotNull LocalDate referenceDate               // 参考日期
     ) {
     }

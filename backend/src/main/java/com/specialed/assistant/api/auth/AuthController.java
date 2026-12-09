@@ -3,6 +3,7 @@ package com.specialed.assistant.api.auth;
 import com.specialed.assistant.auth.AuthService;
 import com.specialed.assistant.auth.OnboardingParams;
 import jakarta.validation.Valid;
+import tools.jackson.databind.JsonNode;
 import org.springframework.http.HttpHeaders;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -28,8 +29,8 @@ public class AuthController {
     }
 
     @PostMapping("/onboarding")
-    public WechatLoginResponse onboard(@RequestBody String raw) {
-        OnboardingParams params = service.parseOnboardingParams(raw);
+    public WechatLoginResponse onboard(@RequestBody JsonNode body) {
+        OnboardingParams params = service.parseOnboardingParams(body);
         return service.onboard(params);
     }
 

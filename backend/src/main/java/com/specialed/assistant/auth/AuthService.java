@@ -4,6 +4,7 @@ import com.specialed.assistant.api.auth.AuthModels.WechatLoginRequest;
 import com.specialed.assistant.api.auth.AuthModels.WechatLoginResponse;
 import com.specialed.assistant.api.profile.ProfileModels.MyProfile;
 import com.specialed.assistant.api.profile.ProfileService;
+import com.specialed.assistant.api.profile.StudentInput;
 import com.specialed.assistant.exception.BusinessException;
 import com.specialed.assistant.exception.ErrorCode;
 import org.springframework.dao.DuplicateKeyException;
@@ -11,6 +12,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.core.JacksonException;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -44,15 +47,22 @@ public class AuthService {
         this.profileService = profileService;
     }
 
-    public OnboardingParams parseOnboardingParams(String raw) {
+    public OnboardingParams parseOnboardingParams(JsonNode body) {
+        StudentInput.requireText(body, "teacherName", 64);
+        StudentInput.requireText(body, "school", 128);
+        StudentInput.requireText(body, "studentName", 64);
+        StudentInput.validateAge(body.get("studentAge"), true);
+        StudentInput.validateGender(body.get("studentGender"), true);
+        if (!body.path("wechatCode").isString()) {
+            throw new IllegalArgumentException("微信授权码必须为字符串");
+        }
         try {
             var json = new ObjectMapper();
-            var body = json.readTree(raw);
             var confirmed = body.path("guardianConsentConfirmed");
             OnboardingParams params = json.treeToValue(body, OnboardingParams.class);
             params.setGuardianConsentConfirmed(confirmed.isBoolean() && confirmed.asBoolean());
             return params;
-        } catch (Exception e) {
+        } catch (JacksonException e) {
             throw new BusinessException(HttpStatus.BAD_REQUEST, ErrorCode.VALIDATION_ERROR,
                     "请求体格式不正确");
         }
@@ -226,7 +236,7 @@ public class AuthService {
             case "资源教师" -> "RESOURCE_TEACHER";
             case "班主任" -> "RESOURCE_TEACHER";
             case "家长" -> "PARENT";
-            default -> "SHADOW_TEACHER";
+            case null, default -> "SHADOW_TEACHER";
         };
     }
 

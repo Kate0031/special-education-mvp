@@ -51,6 +51,47 @@ class V2ApiIntegrationTest {
     private long standardGoalId;
 
     @Test
+    void reportRejectsUnknownPeriodsAndPreservesCurrentStudentErrors() throws Exception {
+        mockMvc.perform(post("/ai/report").header(TEACHER_HEADER, "t001")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"period\":\"DAILY\",\"referenceDate\":\"2026-07-17\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(40001));
+
+        jdbc.update("DELETE FROM app_user_current_student WHERE user_id = 1");
+        mockMvc.perform(post("/ai/report").header(TEACHER_HEADER, "t001")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"period\":\"WEEKLY\",\"referenceDate\":\"2026-07-17\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(40002));
+    }
+
+    @Test
+    void studentInputsRejectCoercionsAndAllowOptionalFields() throws Exception {
+        for (String fields : new String[]{"\"name\":\" \"", "\"name\":7", "\"name\":\"甲\",\"age\":-1",
+                "\"name\":\"甲\",\"age\":256", "\"name\":\"甲\",\"age\":1.8",
+                "\"name\":\"甲\",\"gender\":0", "\"name\":\"甲\",\"gender\":\"OTHER\""}) {
+            mockMvc.perform(post("/me/students").header(TEACHER_HEADER, "t001")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{" + fields + ",\"guardianConsentConfirmed\":true}"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value(40001));
+        }
+        mockMvc.perform(put("/me/students/1").header(TEACHER_HEADER, "t001")
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"age\":3.5}"))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(post("/me/students").header(TEACHER_HEADER, "t001")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"甲\",\"guardianConsentConfirmed\":\"true\"}"))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(post("/me/students").header(TEACHER_HEADER, "t001")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"甲\",\"gender\":null,\"age\":0,\"guardianConsentConfirmed\":true}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.age").value(0));
+    }
+
+    @Test
     void studentPrivacyActionsRespectBindingAndStopModelAccessAfterADeletionRequest() throws Exception {
         assertThat(profileMapper.canSendStudentDataToModel(1L, 1L)).isFalse();
         mockMvc.perform(get("/me/students").header(TEACHER_HEADER, "t001"))

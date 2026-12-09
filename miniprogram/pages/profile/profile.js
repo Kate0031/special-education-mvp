@@ -2,6 +2,19 @@ const store = require('../../utils/store');
 const api = require('../../utils/request');
 const { maskStudentName } = require('../../utils/privacy');
 
+function validateStudent(student) {
+  if (!student.name || !student.name.trim()) {
+    wx.showToast({ title: '请输入姓名', icon: 'none' });
+    return false;
+  }
+  const age = student.age;
+  if (age != null && age !== '' && (!/^[0-9]{1,3}$/.test(String(age)) || Number(age) > 255)) {
+    wx.showToast({ title: '年龄须为 0 到 255 的整数', icon: 'none' });
+    return false;
+  }
+  return true;
+}
+
 Page({
   data: {
     teacher: null, currentStudent: null, loading: false, saving: false,
@@ -126,11 +139,12 @@ Page({
     this.setData({ ['editingStudent.' + key]: val });
   },
   async onSaveStudent() {
+    const s = this.data.editingStudent;
+    if (this.data.saving || !validateStudent(s)) return;
     this.setData({ saving: true });
     try {
-      var s = this.data.editingStudent;
       var result = await api.put('/me/students/' + s.id, {
-        name: s.name, gender: s.gender, age: s.age ? parseInt(s.age) : null,
+        name: s.name, gender: s.gender || null, age: s.age == null || s.age === '' ? null : Number(s.age),
         className: s.className,
         disabilityType: this._buildDisability(this.data.detailDisabilityChecks),
         remark: s.remark, socialAdaptation: s.socialAdaptation, selfManagement: s.selfManagement,
@@ -182,7 +196,7 @@ Page({
   async onCreateStudent() {
     if (this.data.saving) return;
     var s = this.data.newStudent;
-    if (!s.name) { wx.showToast({ title: '请输入姓名', icon: 'none' }); return; }
+    if (!validateStudent(s)) return;
     if (!this.data.guardianConsentConfirmed) {
       wx.showToast({ title: '请先确认监护人书面同意', icon: 'none' });
       return;
@@ -191,7 +205,7 @@ Page({
     try {
       var result = await api.post('/me/students', {
         guardianConsentConfirmed: true,
-        name: s.name, gender: s.gender, age: s.age ? parseInt(s.age) : null,
+        name: s.name, gender: s.gender || null, age: s.age == null || s.age === '' ? null : Number(s.age),
         className: s.className, disabilityType: this._buildDisability(this.data.newDisabilityChecks),
         remark: s.remark, socialAdaptation: s.socialAdaptation, selfManagement: s.selfManagement,
         cognitiveLevel: s.cognitiveLevel, languageComprehension: s.languageComprehension,

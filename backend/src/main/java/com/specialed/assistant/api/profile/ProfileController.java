@@ -1,7 +1,9 @@
 package com.specialed.assistant.api.profile;
 
 import com.specialed.assistant.auth.CurrentUserId;
+import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
 import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.*;
 
@@ -34,20 +36,14 @@ public class ProfileController {
     }
 
     @PutMapping("/students/{studentId}")
-    public StudentDetail updateStudent(@CurrentUserId Long userId, @PathVariable Long studentId, @RequestBody String raw) throws Exception {
-        return service.updateStudent(userId, studentId, mapper.readValue(raw, UpdateStudentRequest.class));
+    public StudentDetail updateStudent(@CurrentUserId Long userId, @PathVariable Long studentId, @RequestBody JsonNode body) {
+        return service.updateStudent(userId, studentId, studentFields(body, false));
     }
 
     @PostMapping("/students")
-    public StudentSummary createStudent(@CurrentUserId Long userId, @RequestBody String raw) throws Exception {
-        var node = mapper.readTree(raw);
-        var r = new UpdateStudentRequest(
-            text(node, "name"), genderEnum(node), intNode(node, "age"),
-            text(node, "className"), text(node, "disabilityType"), text(node, "remark"),
-            text(node, "socialAdaptation"), text(node, "selfManagement"), text(node, "cognitiveLevel"),
-            text(node, "languageComprehension"), text(node, "expressionAbility"), text(node, "hobbies"));
-        return service.createStudent(userId, r, node.path("guardianConsentConfirmed").isBoolean()
-                && node.path("guardianConsentConfirmed").asBoolean());
+    public StudentSummary createStudent(@CurrentUserId Long userId, @RequestBody JsonNode body) {
+        var confirmed = body.path("guardianConsentConfirmed");
+        return service.createStudent(userId, studentFields(body, true), confirmed.isBoolean() && confirmed.asBoolean());
     }
 
     @PostMapping("/students/{studentId}/guardian-consent")
@@ -60,9 +56,17 @@ public class ProfileController {
         return service.requestStudentDeletion(userId, studentId);
     }
 
-    private String text(tools.jackson.databind.JsonNode n, String k) { var v = n.get(k); return v != null && !v.isNull() ? v.asText() : null; }
-    private Gender genderEnum(tools.jackson.databind.JsonNode n) { var v = text(n, "gender"); return v != null ? Gender.valueOf(v) : null; }
-    private Integer intNode(tools.jackson.databind.JsonNode n, String k) { var v = n.get(k); return v != null && !v.isNull() ? v.asInt() : null; }
+    private UpdateStudentRequest studentFields(JsonNode body, boolean creating) {
+        if (!body.isObject()) throw new IllegalArgumentException("学生档案必须为对象");
+        if (creating || body.has("name")) StudentInput.requireText(body, "name", 64);
+        StudentInput.validateAge(body.get("age"), false);
+        StudentInput.validateGender(body.get("gender"), false);
+        try {
+            return mapper.treeToValue(body, UpdateStudentRequest.class);
+        } catch (JacksonException e) {
+            throw new IllegalArgumentException("学生档案格式不正确");
+        }
+    }
 
     @PutMapping("/profile")
     public void updateProfile(@CurrentUserId Long userId, @RequestBody String raw) throws Exception {
